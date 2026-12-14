@@ -57,6 +57,45 @@ export function tocSuffixes(flavor: Flavor): readonly string[] {
 }
 
 /**
+ * Interface number of a game version string: "1.15.9" -> 11509, "12.1.7" -> 120107.
+ * Returns undefined for anything that isn't `major.minor.patch`.
+ */
+export function interfaceFromGameVersion(version: string): number | undefined {
+  const m = /^(\d+)\.(\d+)\.(\d+)$/.exec(version.trim());
+  if (!m) return undefined;
+  const [major, minor, patch] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  if (minor > 99 || patch > 99) return undefined;
+  return major * 10000 + minor * 100 + patch;
+}
+
+/**
+ * The flavor a game build belongs to, from its interface number. Based on the
+ * ranges in use as of 2026-12: Classic Era 1.15, Forever 1.60, Anniversary 2.5,
+ * Wrath 3.4, Titan 3.80, Cata 4.4, Mists 5.5; everything from 6.0 up is retail.
+ * When progression Classic reaches 6.x this needs revisiting.
+ */
+export function flavorFromInterface(iface: number): Flavor | undefined {
+  const major = Math.floor(iface / 10000);
+  const minor = Math.floor(iface / 100) % 100;
+  switch (major) {
+    case 0:
+      return undefined;
+    case 1:
+      return minor >= 60 ? "forever" : "classic";
+    case 2:
+      return "bcc";
+    case 3:
+      return minor >= 80 ? "titan" : "wrath";
+    case 4:
+      return "cata";
+    case 5:
+      return "mists";
+    default:
+      return "retail";
+  }
+}
+
+/**
  * The folder under the WoW install that holds each flavor's client
  * (`<wow-dir>/<folder>/Interface/AddOns`). `_classic_` hosts whichever
  * progression Classic is current; it is Mists as of 2026-12 and will move.

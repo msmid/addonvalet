@@ -8,6 +8,7 @@ import {
   SOURCE,
   type Source,
   SourceError,
+  VERIFIED_BY,
 } from "./source.ts";
 
 const API = "https://api.github.com";
@@ -55,11 +56,19 @@ export interface GitHubSourceOptions {
 }
 
 const OWNER_REPO = /^[A-Za-z0-9-]+\/[A-Za-z0-9._-]+$/;
+const PREFIX = /^github:/i;
+const SITE = /^(https?:\/\/)?(www\.)?github\.com\//i;
+
+/** `github:...`, a github.com URL, or bare `owner/repo`. */
+export function claimsGitHub(input: string): boolean {
+  const s = input.trim();
+  return PREFIX.test(s) || SITE.test(s) || OWNER_REPO.test(s);
+}
 
 export function parseGitHubRef(input: string): string {
   let ref = input.trim();
-  ref = ref.replace(/^github:/i, "");
-  ref = ref.replace(/^(https?:\/\/)?(www\.)?github\.com\//i, "");
+  ref = ref.replace(PREFIX, "");
+  ref = ref.replace(SITE, "");
   ref = ref.replace(/\.git$/i, "").replace(/\/+$/, "");
   // Drop trailing paths like /releases or /tree/main.
   const parts = ref.split("/");
@@ -117,6 +126,7 @@ export function createGitHubSource(options: GitHubSourceOptions = {}): Source<Gi
 
   return {
     id: SOURCE.GITHUB,
+    claims: claimsGitHub,
     parseRef: parseGitHubRef,
 
     async resolve(ref: string, { flavor, channel }: ResolveOptions): Promise<GitHubPackage> {
@@ -169,7 +179,7 @@ export function createGitHubSource(options: GitHubSourceOptions = {}): Source<Gi
         );
       }
       const digest = pkg.asset.digest;
-      if (!digest) return { bytes, verifiedBy: "size" };
+      if (!digest) return { bytes, verifiedBy: VERIFIED_BY.SIZE };
       const [algo, expected] = digest.split(":");
       if (algo !== "sha256" || !expected) {
         throw new SourceError(`${pkg.packageName}: unsupported digest ${digest}`);
@@ -178,7 +188,7 @@ export function createGitHubSource(options: GitHubSourceOptions = {}): Source<Gi
       if (actual !== expected.toLowerCase()) {
         throw new SourceError(`${pkg.packageName}: SHA-256 mismatch (expected ${expected}, got ${actual})`);
       }
-      return { bytes, verifiedBy: "sha256" };
+      return { bytes, verifiedBy: VERIFIED_BY.SHA256 };
     },
   };
 }

@@ -2,6 +2,7 @@ import type { Flavor } from "../core/flavor.ts";
 
 export const SOURCE = {
   GITHUB: "github",
+  TUKUI: "tukui",
 } as const;
 
 export type SourceId = (typeof SOURCE)[keyof typeof SOURCE];
@@ -27,12 +28,26 @@ export interface ResolvedPackage {
   packageName: string;
   /** Human-facing page for the release, if the source has one. */
   pageUrl?: string;
+  /**
+   * Addon folders the source says the package contains. When set, an install
+   * whose package holds a different set of folders is refused.
+   */
+  expectedFolders?: string[];
 }
+
+export const VERIFIED_BY = {
+  SHA256: "sha256",
+  MD5: "md5",
+  SIZE: "size",
+  NONE: "none",
+} as const;
+
+export type VerifiedBy = (typeof VERIFIED_BY)[keyof typeof VERIFIED_BY];
 
 export interface DownloadedPackage {
   bytes: Uint8Array;
-  /** How the bytes were checked against the source's own metadata. */
-  verifiedBy: "sha256" | "size";
+  /** The strongest check the bytes passed against the source's own metadata. */
+  verifiedBy: VerifiedBy;
 }
 
 /**
@@ -41,6 +56,8 @@ export interface DownloadedPackage {
  */
 export interface Source<P extends ResolvedPackage = ResolvedPackage> {
   id: SourceId;
+  /** Whether this source handles the user's input (e.g. `tukui:elvui`, a github.com URL). */
+  claims(input: string): boolean;
   /** Normalise user input (URL, shorthand) to the canonical ref, or throw. */
   parseRef(input: string): string;
   resolve(ref: string, options: ResolveOptions): Promise<P>;

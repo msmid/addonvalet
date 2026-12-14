@@ -1,6 +1,6 @@
 # Using the wpm CLI
 
-`wpm` installs and updates World of Warcraft addons from GitHub releases. It is a prototype: it has `install` and `list` only, and GitHub is the only source so far.
+`wpm` installs and updates World of Warcraft addons from GitHub releases and from Tukui (ElvUI and Tukui). It is a prototype: it has `install` and `list` only.
 
 ## Running it
 
@@ -36,33 +36,46 @@ Pass one of `--wow-dir` and `--addons-dir`, not both. See [WoW addon directories
 
 ## Commands
 
-### `wpm install <repo>...`
+### `wpm install <addon>...`
 
-Installs each addon, or updates it if a newer release exists. An addon already at the latest version is left alone.
+Installs each addon, or updates it if a newer release exists. An addon already at the latest version is left alone. One command can mix sources.
 
-`<repo>` is a GitHub repository in any of these forms:
+`<addon>` names the addon and, through its form, the source:
 
-```
-BigWigsMods/BigWigs
-github:BigWigsMods/BigWigs
-https://github.com/BigWigsMods/BigWigs
-https://github.com/BigWigsMods/BigWigs/releases/latest
-```
+| Source | Forms |
+|---|---|
+| GitHub | `BigWigsMods/BigWigs`, `github:BigWigsMods/BigWigs`, `https://github.com/BigWigsMods/BigWigs`, `https://github.com/BigWigsMods/BigWigs/releases/latest` |
+| Tukui | `tukui:elvui`, `tukui:tukui`, `https://tukui.org/elvui` |
+
+A bare name such as `elvui` is refused, because it doesn't say which source to use. `wpm list` prints each addon in the form `install` accepts.
 
 For each addon wpm:
 
-1. takes the newest release (skipping drafts, and prereleases unless `--pre` is given);
-2. reads the release's `release.json` to find the package built for the flavor, preferring one that bundles its libraries;
-3. downloads it and checks it against GitHub's SHA-256 digest (or only its size, for old assets without a digest);
-4. unpacks it into a staging folder, then moves each addon folder into `AddOns`, replacing folders of the same name;
-5. on update, deletes folders the previous version had and the new one doesn't;
-6. records the addon in the manifest.
+1. finds the newest release and the package for the flavor (see the sources below);
+2. downloads it and checks it as well as the source allows;
+3. unpacks it into a staging folder, then moves each addon folder into `AddOns`, replacing folders of the same name;
+4. on update, deletes folders the previous version had and the new one doesn't;
+5. records the addon in the manifest.
 
 An install is refused if:
 
-- the release has no `release.json` (wpm can't tell which file to install);
-- the release has no package for the flavor (the error lists the flavors it offers);
-- the package would overwrite folders that belong to another addon wpm installed.
+- the source has no package for the flavor (the error lists the flavors it offers);
+- the package would overwrite folders that belong to another addon wpm installed;
+- the source lists the folders a package should contain and the package holds different ones.
+
+#### GitHub
+
+- wpm takes the newest release, skipping drafts, and prereleases unless `--pre` is given.
+- It reads the release's `release.json`, written by the author's packager, to find the package built for the flavor, preferring one that bundles its libraries. A release without `release.json` is refused, because wpm can't tell which file to install.
+- The download is checked against GitHub's SHA-256 digest, or only its size for old assets without a digest.
+- Set `GITHUB_TOKEN` when installing many addons; see below.
+
+#### Tukui
+
+- Tukui's API lists only ElvUI (`tukui:elvui`) and Tukui (`tukui:tukui`). ElvUI publishes no GitHub releases, so this is the way to install it.
+- Each addon has one current version and one ZIP for all flavors. wpm checks that the flavor appears in the game versions Tukui lists for it; `--pre` has no effect.
+- Tukui gives no checksum. wpm compares the download against the `ETag` header, which Tukui sets to the file's MD5 (observed, not documented), and refuses the package unless it holds exactly the folders Tukui lists.
+- Download links expire within minutes. wpm fetches a fresh one on every install, so this only shows up as an error if a download stalls; run the command again.
 
 A folder of the same name that wpm didn't install is overwritten, and the output names it. Back up `AddOns` before the first run against a real install.
 
@@ -115,9 +128,9 @@ wpm install BigWigsMods/BigWigs DeadlyBossMods/DeadlyBossMods --flavor retail
 ```
 
 ```
-installed BigWigsMods/BigWigs v431.1 (BigWigs-v431.1.zip, checked by sha256)
+installed BigWigsMods/BigWigs v431.1 (BigWigs-v431.1.zip, SHA-256 checked)
   folders: BigWigs, BigWigs_Core, BigWigs_Options, BigWigs_Plugins, ...
-installed DeadlyBossMods/DeadlyBossMods 12.1.29 (DBM-Core-12.1.29.zip, checked by sha256)
+installed DeadlyBossMods/DeadlyBossMods 12.1.29 (DBM-Core-12.1.29.zip, SHA-256 checked)
   folders: DBM-Core, DBM-GUI, DBM-StatusBarTimers, ...
 ```
 
@@ -125,8 +138,19 @@ Run the same command later to update; addons already current are reported as suc
 
 ```
 BigWigsMods/BigWigs v431.1 is up to date
-updated DeadlyBossMods/DeadlyBossMods 12.1.29 -> 12.1.30 (DBM-Core-12.1.30.zip, checked by sha256)
+updated DeadlyBossMods/DeadlyBossMods 12.1.29 -> 12.1.30 (DBM-Core-12.1.30.zip, SHA-256 checked)
   folders: DBM-Core, DBM-GUI, DBM-StatusBarTimers, ...
+```
+
+Install ElvUI from Tukui:
+
+```sh
+wpm install tukui:elvui --flavor retail
+```
+
+```
+installed tukui:elvui 16.04 (elvui-16.04.zip, MD5 checked)
+  folders: ElvUI, ElvUI_Libraries, ElvUI_Options
 ```
 
 Install for Classic Era:
@@ -158,6 +182,7 @@ wpm list --flavor retail
 ```
 BigWigsMods/BigWigs  v431.1  [retail]  13 folder(s)
 DeadlyBossMods/DeadlyBossMods  12.1.29  [retail]  8 folder(s)
+tukui:elvui  16.04  [retail]  3 folder(s)
 ```
 
 ## JSON output
@@ -174,6 +199,7 @@ With `--json`, each command prints one JSON document.
     {
       "status": "installed",
       "key": "github:bigwigsmods/bigwigs",
+      "source": "github",
       "ref": "BigWigsMods/BigWigs",
       "version": "v431.1",
       "packageName": "BigWigs-v431.1.zip",
@@ -183,21 +209,22 @@ With `--json`, each command prints one JSON document.
       "replacedUnmanaged": [],
       "verifiedBy": "sha256"
     },
-    { "status": "up-to-date", "key": "github:deadlybossmods/deadlybossmods", "ref": "DeadlyBossMods/DeadlyBossMods", "version": "12.1.29", "folders": ["DBM-Core"] },
+    { "status": "up-to-date", "key": "tukui:elvui", "source": "tukui", "ref": "elvui", "version": "16.04", "folders": ["ElvUI", "ElvUI_Libraries", "ElvUI_Options"] },
     { "status": "error", "input": "WeakAuras/WeakAuras2", "error": "WeakAuras/WeakAuras2 5.22.1 has no package for retail (offers: ...)" }
   ]
 }
 ```
 
-`status` is one of `installed`, `updated` (with `previousVersion`), `up-to-date` or `error`.
+`status` is one of `installed`, `updated` (with `previousVersion`), `up-to-date` or `error`. `verifiedBy` is the strongest check the download passed: `sha256`, `md5`, `size` or `none`.
 
-`list` prints the folder and the manifest entries:
+`list` prints the folder and the manifest entries; `name` is the form `install` accepts:
 
 ```json
 {
   "addonsDir": "/Applications/World of Warcraft/_retail_/Interface/AddOns",
   "addons": [
     {
+      "name": "BigWigsMods/BigWigs",
       "source": "github",
       "ref": "BigWigsMods/BigWigs",
       "version": "v431.1",

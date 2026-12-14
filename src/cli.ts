@@ -1,19 +1,25 @@
 #!/usr/bin/env bun
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { installAddon, type InstallResult } from "./core/addons.ts";
+import { displayRef, installAddon, type InstallResult } from "./core/addons.ts";
 import { FLAVORS, type Flavor, isFlavor } from "./core/flavor.ts";
 import { defaultStateDir, type InstallLayout } from "./core/install.ts";
 import { LocationError, resolveLocation } from "./core/location.ts";
 import { readManifest } from "./core/manifest.ts";
 import { createGitHubSource } from "./sources/github.ts";
-import { CHANNEL } from "./sources/source.ts";
+import { routeInput } from "./sources/route.ts";
+import { CHANNEL, type Source, type VerifiedBy } from "./sources/source.ts";
+import { createTukuiSource } from "./sources/tukui.ts";
 
 const USAGE = `wpm: World of Warcraft addon manager (prototype)
 
 Usage:
-  wpm install <owner/repo>... [options]   Install or update addons from GitHub releases
-  wpm list [options]                      List addons wpm installed
+  wpm install <addon>... [options]   Install or update addons
+  wpm list [options]                 List addons wpm installed
+
+Addons:
+  owner/repo, https://github.com/owner/repo   GitHub releases
+  tukui:elvui, tukui:tukui                    Tukui (ElvUI and Tukui only)
 
 Options:
   --wow-dir <dir>     The World of Warcraft install folder (or WPM_WOW_DIR)
@@ -56,11 +62,19 @@ async function locate(flags: LocationFlags): Promise<{ layout: InstallLayout; fl
   }
 }
 
+const VERIFIED_TEXT: Record<VerifiedBy, string> = {
+  sha256: "SHA-256 checked",
+  md5: "MD5 checked",
+  size: "size checked only",
+  none: "not checked",
+};
+
 function describe(r: InstallResult): string {
-  if (r.status === "up-to-date") return `${r.ref} ${r.version} is up to date`;
+  const name = displayRef(r.source, r.ref);
+  if (r.status === "up-to-date") return `${name} ${r.version} is up to date`;
   const head =
-    r.status === "updated" ? `updated ${r.ref} ${r.previousVersion} -> ${r.version}` : `installed ${r.ref} ${r.version}`;
-  const lines = [`${head} (${r.packageName}, checked by ${r.verifiedBy})`, `  folders: ${r.folders.join(", ")}`];
+    r.status === "updated" ? `updated ${name} ${r.previousVersion} -> ${r.version}` : `installed ${name} ${r.version}`;
+  const lines = [`${head} (${r.packageName}, ${VERIFIED_TEXT[r.verifiedBy]})`, `  folders: ${r.folders.join(", ")}`];
   if (r.removedFolders.length) lines.push(`  removed: ${r.removedFolders.join(", ")}`);
   if (r.replacedUnmanaged.length) lines.push(`  replaced folders wpm didn't manage: ${r.replacedUnmanaged.join(", ")}`);
   return lines.join("\n");
@@ -88,13 +102,14 @@ async function main(argv: string[]): Promise<number> {
 
   switch (command) {
     case "install": {
-      if (args.length === 0) throw new UsageError("install needs at least one <owner/repo>");
+      if (args.length === 0) throw new UsageError("install needs at least one <addon>");
       const { layout, flavor } = await locate(values);
-      const source = createGitHubSource({ token: process.env.GITHUB_TOKEN });
+      // Prefixed sources first: GitHub also claims bare owner/repo.
+      const sources: Source[] = [createTukuiSource(), createGitHubSource({ token: process.env.GITHUB_TOKEN })];
       const results: Array<InstallResult | { status: "error"; input: string; error: string }> = [];
       for (const input of args) {
         try {
-          const r = await installAddon(layout, source, {
+          const r = await installAddon(layout, routeInput(input, sources), {
             input,
             flavor,
             channel: values.pre ? CHANNEL.PRERELEASE : CHANNEL.STABLE,
@@ -114,13 +129,15 @@ async function main(argv: string[]): Promise<number> {
     case "list": {
       const { layout } = await locate(values);
       const manifest = await readManifest(layout.stateDir);
-      const addons = Object.values(manifest.addons).sort((a, b) => a.ref.localeCompare(b.ref));
+      const addons = Object.values(manifest.addons)
+        .map((a) => ({ name: displayRef(a.source, a.ref), ...a }))
+        .sort((a, b) => a.name.localeCompare(b.name));
       if (values.json) {
         console.log(JSON.stringify({ addonsDir: layout.addonsDir, addons }, null, 2));
       } else if (addons.length === 0) {
         console.log("no addons installed by wpm");
       } else {
-        for (const a of addons) console.log(`${a.ref}  ${a.version}  [${a.flavor}]  ${a.folders.length} folder(s)`);
+        for (const a of addons) console.log(`${a.name}  ${a.version}  [${a.flavor}]  ${a.folders.length} folder(s)`);
       }
       return 0;
     }

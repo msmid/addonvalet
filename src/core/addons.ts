@@ -1,6 +1,6 @@
 import { rm, stat } from "node:fs/promises";
 import { join } from "node:path";
-import type { Channel, ResolvedPackage, Source } from "../sources/source.ts";
+import { type Channel, type ResolvedPackage, SOURCE, type Source, type SourceId, type VerifiedBy } from "../sources/source.ts";
 import type { Flavor } from "./flavor.ts";
 import { type InstallLayout, installPackage } from "./install.ts";
 import { addonKey, folderConflicts, readManifest, writeManifest } from "./manifest.ts";
@@ -14,11 +14,20 @@ export interface InstallRequest {
   force?: boolean;
 }
 
+/**
+ * How to write an addon so that `install` finds it again: GitHub refs are
+ * written bare (`owner/repo`), others with their source prefix (`tukui:elvui`).
+ */
+export function displayRef(source: SourceId, ref: string): string {
+  return source === SOURCE.GITHUB ? ref : `${source}:${ref}`;
+}
+
 export type InstallResult =
-  | { status: "up-to-date"; key: string; ref: string; version: string; folders: string[] }
+  | { status: "up-to-date"; key: string; source: SourceId; ref: string; version: string; folders: string[] }
   | {
       status: "installed" | "updated";
       key: string;
+      source: SourceId;
       ref: string;
       version: string;
       previousVersion?: string;
@@ -29,11 +38,25 @@ export type InstallResult =
       removedFolders: string[];
       /** Existing folders wpm didn't own that were overwritten. */
       replacedUnmanaged: string[];
-      verifiedBy: "sha256" | "size";
+      verifiedBy: VerifiedBy;
     };
 
 export class FolderConflictError extends Error {
   override name = "FolderConflictError";
+}
+
+export class UnexpectedFoldersError extends Error {
+  override name = "UnexpectedFoldersError";
+}
+
+/** Compare folder sets case-insensitively; returns what's missing and what's extra. */
+function folderDiff(expected: readonly string[], actual: readonly string[]): { missing: string[]; extra: string[] } {
+  const a = new Set(actual.map((f) => f.toLowerCase()));
+  const e = new Set(expected.map((f) => f.toLowerCase()));
+  return {
+    missing: expected.filter((f) => !a.has(f.toLowerCase())),
+    extra: actual.filter((f) => !e.has(f.toLowerCase())),
+  };
 }
 
 async function exists(path: string): Promise<boolean> {
@@ -55,7 +78,7 @@ export async function installAddon<P extends ResolvedPackage>(
   const manifest = await readManifest(layout.stateDir);
   const previous = manifest.addons[key];
   if (previous && previous.version === pkg.version && previous.flavor === req.flavor && !req.force) {
-    return { status: "up-to-date", key, ref, version: pkg.version, folders: previous.folders };
+    return { status: "up-to-date", key, source: source.id, ref, version: pkg.version, folders: previous.folders };
   }
 
   const { bytes, verifiedBy } = await source.download(pkg);
@@ -63,6 +86,16 @@ export async function installAddon<P extends ResolvedPackage>(
   const ownedBefore = new Set((previous?.folders ?? []).map((f) => f.toLowerCase()));
   const replacedUnmanaged: string[] = [];
   const folders = await installPackage(layout, bytes, async (incoming) => {
+    if (pkg.expectedFolders) {
+      const { missing, extra } = folderDiff(pkg.expectedFolders, incoming);
+      if (missing.length || extra.length) {
+        throw new UnexpectedFoldersError(
+          `${pkg.packageName} doesn't contain the folders ${source.id} lists` +
+            (missing.length ? `; missing: ${missing.join(", ")}` : "") +
+            (extra.length ? `; unexpected: ${extra.join(", ")}` : ""),
+        );
+      }
+    }
     const conflicts = folderConflicts(manifest, key, incoming);
     if (conflicts.length > 0) {
       const list = conflicts.map((c) => `${c.folder} (owned by ${c.ownerKey})`).join(", ");
@@ -93,6 +126,7 @@ export async function installAddon<P extends ResolvedPackage>(
   return {
     status: previous ? "updated" : "installed",
     key,
+    source: source.id,
     ref,
     version: pkg.version,
     previousVersion: previous?.version,
