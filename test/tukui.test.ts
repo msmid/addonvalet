@@ -81,8 +81,10 @@ describe("game versions to flavors", () => {
     expect(flavorFromInterface(iface)).toBe(flavor);
   });
 
-  test("rejects malformed versions", () => {
-    expect(interfaceFromGameVersion("12.1")).toBeUndefined();
+  test("accepts major.minor and rejects malformed versions", () => {
+    expect(interfaceFromGameVersion("6.2")).toBe(60200);
+    expect(interfaceFromGameVersion("12")).toBeUndefined();
+    expect(interfaceFromGameVersion("abc")).toBeUndefined();
     expect(interfaceFromGameVersion("1.150.1")).toBeUndefined();
   });
 

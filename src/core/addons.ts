@@ -31,8 +31,10 @@ export type InstallResult =
       ref: string;
       version: string;
       previousVersion?: string;
+      title?: string;
       packageName: string;
       pageUrl?: string;
+      warnings: string[];
       folders: string[];
       /** Folders the previous version had that the new one doesn't; deleted. */
       removedFolders: string[];
@@ -98,8 +100,16 @@ export async function installAddon<P extends ResolvedPackage>(
     }
     const conflicts = folderConflicts(manifest, key, incoming);
     if (conflicts.length > 0) {
-      const list = conflicts.map((c) => `${c.folder} (owned by ${c.ownerKey})`).join(", ");
-      throw new FolderConflictError(`${ref} would overwrite folders of another addon: ${list}`);
+      const byOwner = new Map<string, string[]>();
+      for (const c of conflicts) byOwner.set(c.ownerKey, [...(byOwner.get(c.ownerKey) ?? []), c.folder]);
+      const owners = [...byOwner].map(([ownerKey, folders]) => {
+        const owner = manifest.addons[ownerKey];
+        const ownerName = owner ? displayRef(owner.source, owner.ref) : ownerKey;
+        const shown = folders.slice(0, 3).join(", ") + (folders.length > 3 ? `, ... (${folders.length} folders)` : "");
+        return `${ownerName} already owns ${shown}`;
+      });
+      const name = displayRef(source.id, ref) + (pkg.title ? ` (${pkg.title})` : "");
+      throw new FolderConflictError(`${name} would overwrite another addon: ${owners.join("; ")}; install each addon from one source only`);
     }
     for (const f of incoming) {
       if (!ownedBefore.has(f.toLowerCase()) && (await exists(join(layout.addonsDir, f)))) {
@@ -115,6 +125,7 @@ export async function installAddon<P extends ResolvedPackage>(
   manifest.addons[key] = {
     source: source.id,
     ref,
+    title: pkg.title,
     version: pkg.version,
     flavor: req.flavor,
     folders,
@@ -130,8 +141,10 @@ export async function installAddon<P extends ResolvedPackage>(
     ref,
     version: pkg.version,
     previousVersion: previous?.version,
+    title: pkg.title,
     packageName: pkg.packageName,
     pageUrl: pkg.pageUrl,
+    warnings: pkg.warnings ?? [],
     folders,
     removedFolders,
     replacedUnmanaged,

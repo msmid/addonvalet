@@ -1,6 +1,6 @@
 # Using the wpm CLI
 
-`wpm` installs and updates World of Warcraft addons from GitHub releases and from Tukui (ElvUI and Tukui). It is a prototype: it has `install` and `list` only.
+`wpm` installs and updates World of Warcraft addons from GitHub releases, WoWInterface and Tukui (ElvUI and Tukui). It is a prototype: it has `install` and `list` only.
 
 ## Running it
 
@@ -45,9 +45,10 @@ Installs each addon, or updates it if a newer release exists. An addon already a
 | Source | Forms |
 |---|---|
 | GitHub | `BigWigsMods/BigWigs`, `github:BigWigsMods/BigWigs`, `https://github.com/BigWigsMods/BigWigs`, `https://github.com/BigWigsMods/BigWigs/releases/latest` |
+| WoWInterface | `wowinterface:11190`, `wowi:11190`, `https://www.wowinterface.com/downloads/info11190-Bartender4.html` |
 | Tukui | `tukui:elvui`, `tukui:tukui`, `https://tukui.org/elvui` |
 
-A bare name such as `elvui` is refused, because it doesn't say which source to use. `wpm list` prints each addon in the form `install` accepts.
+A bare name such as `elvui` is refused, because it doesn't say which source to use. WoWInterface addons are named by the number in their page URL (`info11190-...` is `wowi:11190`). `wpm list` prints each addon in the form `install` accepts.
 
 For each addon wpm:
 
@@ -69,6 +70,14 @@ An install is refused if:
 - It reads the release's `release.json`, written by the author's packager, to find the package built for the flavor, preferring one that bundles its libraries. A release without `release.json` is refused, because wpm can't tell which file to install.
 - The download is checked against GitHub's SHA-256 digest, or only its size for old assets without a digest.
 - Set `GITHUB_TOKEN` when installing many addons; see below.
+
+#### WoWInterface
+
+- Each addon has one current file. WoWInterface has no prerelease channel; `--pre` has no effect.
+- The download is checked against the MD5 WoWInterface publishes.
+- wpm checks the flavor against the game versions the author marked. About half of WoWInterface's entries mark none; those install with a warning saying support can't be confirmed.
+- WoWInterface keeps abandoned entries listed. wpm warns when an addon hasn't been updated there for over a year. Many addons moved to GitHub; for example, Questie on WoWInterface is a 2021 version, while the maintained one is `Questie/Questie` on GitHub.
+- wpm reads game versions from WoWInterface's catalog (about 6 MB). It is cached for an hour (see [Cache](#cache)), so an addon uploaded in the last hour may install with the "lists no game versions" warning; `--refresh` avoids that.
 
 #### Tukui
 
@@ -92,6 +101,7 @@ Lists the addons wpm installed in the chosen AddOns folder, with version, flavor
 | `--addons-dir <dir>` | all | Use this `Interface/AddOns` folder instead of the one in the WoW folder. Default: `WPM_ADDONS_DIR`. |
 | `--pre` | install | Allow prereleases. |
 | `--force` | install | Reinstall even if already at the latest version. |
+| `--refresh` | install | Download source catalogs again instead of using cached copies. |
 | `--json` | all | Print one JSON document instead of text. |
 | `-h`, `--help` | | Show usage. |
 
@@ -114,6 +124,7 @@ Flavors as used by wpm:
 |---|---|
 | `WPM_WOW_DIR` | Default for `--wow-dir`. |
 | `WPM_ADDONS_DIR` | Default for `--addons-dir`. |
+| `WPM_CACHE_DIR` | Where catalogs are cached. Default: the system cache folder (see [Cache](#cache)). |
 | `GITHUB_TOKEN` | A GitHub personal access token. Without one GitHub allows 60 API requests an hour; with one, 5000. Each install uses about three. The token is sent only to `api.github.com`. |
 
 A flag always wins over an environment variable. With `WPM_WOW_DIR` set, passing `--addons-dir` uses that folder; it isn't an error.
@@ -153,6 +164,27 @@ installed tukui:elvui 16.04 (elvui-16.04.zip, MD5 checked)
   folders: ElvUI, ElvUI_Libraries, ElvUI_Options
 ```
 
+Install from WoWInterface, by ID or page URL:
+
+```sh
+wpm install wowi:11190 https://www.wowinterface.com/downloads/info9085-Dominos.html --flavor retail
+```
+
+```
+installed wowinterface:11190 (Bartender4) 4.19.3 (Bartender4-4.19.3.zip, MD5 checked)
+  folders: Bartender4
+installed wowinterface:9085 (Dominos) 12.2.0 (Dominos-12.2.0.zip, MD5 checked)
+  folders: Dominos, Dominos_Cast, Dominos_Config, Dominos_Progress, Dominos_Roll, Masque_Dominos
+```
+
+Warnings don't stop an install; they are printed under it:
+
+```
+installed wowinterface:18255 (HandyNotes_FlightMasters) v1.0.4 (HandyNotes_FlightMasters-v1.0.4.zip, MD5 checked)
+  folders: HandyNotes_FlightMasters
+  warning: WoWInterface lists no game versions for HandyNotes_FlightMasters; wpm can't confirm it supports retail
+```
+
 Install for Classic Era:
 
 ```sh
@@ -183,7 +215,10 @@ wpm list --flavor retail
 BigWigsMods/BigWigs  v431.1  [retail]  13 folder(s)
 DeadlyBossMods/DeadlyBossMods  12.1.29  [retail]  8 folder(s)
 tukui:elvui  16.04  [retail]  3 folder(s)
+wowinterface:11190 (Bartender4)  4.19.3  [retail]  1 folder(s)
 ```
+
+The same addon installed from two sources would share folders, so the second install is refused. Pick one source per addon.
 
 ## JSON output
 
@@ -207,6 +242,7 @@ With `--json`, each command prints one JSON document.
       "folders": ["BigWigs", "BigWigs_Core", "BigWigs_Options"],
       "removedFolders": [],
       "replacedUnmanaged": [],
+      "warnings": [],
       "verifiedBy": "sha256"
     },
     { "status": "up-to-date", "key": "tukui:elvui", "source": "tukui", "ref": "elvui", "version": "16.04", "folders": ["ElvUI", "ElvUI_Libraries", "ElvUI_Options"] },
@@ -215,7 +251,7 @@ With `--json`, each command prints one JSON document.
 }
 ```
 
-`status` is one of `installed`, `updated` (with `previousVersion`), `up-to-date` or `error`. `verifiedBy` is the strongest check the download passed: `sha256`, `md5`, `size` or `none`.
+`status` is one of `installed`, `updated` (with `previousVersion`; equal to `version` after `--force`), `up-to-date` or `error`. `warnings` lists anything the user should know that didn't stop the install; `title` is the source's display name, when it has one. `verifiedBy` is the strongest check the download passed: `sha256`, `md5`, `size` or `none`.
 
 `list` prints the folder and the manifest entries; `name` is the form `install` accepts:
 
@@ -244,6 +280,21 @@ With `--json`, each command prints one JSON document.
 | 0 | Success. |
 | 1 | At least one addon failed to install, or an unexpected error. |
 | 2 | Bad usage: unknown command or option, missing folder, unknown flavor. |
+
+## Cache
+
+wpm caches source catalogs per user, shared by all game folders. Today that is only WoWInterface's file list, which wpm reads for the game versions each addon supports. Versions, download links and checksums are always fetched fresh, so the cache never hides an update.
+
+| OS | Folder |
+|---|---|
+| macOS | `~/Library/Caches/wpm/` |
+| Windows | `%LOCALAPPDATA%\wpm\Cache\` |
+| Linux | `$XDG_CACHE_HOME/wpm/` (default `~/.cache/wpm/`) |
+
+- A copy is used for as long as the source's `Cache-Control: max-age` allows (an hour for WoWInterface), then downloaded again.
+- If that download fails, a copy up to 7 days old is used instead and the install prints a warning saying so.
+- `--refresh` ignores fresh copies for one run.
+- Deleting the folder is always safe.
 
 ## Where wpm keeps its state
 

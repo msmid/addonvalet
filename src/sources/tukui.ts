@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { type Flavor, flavorFromInterface, interfaceFromGameVersion } from "../core/flavor.ts";
+import { type Flavor, flavorsFromGameVersions } from "../core/flavor.ts";
 import {
   type DownloadedPackage,
   type ResolveOptions,
@@ -47,13 +47,7 @@ export function parseTukuiRef(input: string): string {
 
 /** The flavors a release supports, from its `patch` list; unrecognised versions are skipped. */
 export function tukuiFlavors(patch: readonly string[]): Flavor[] {
-  const flavors = new Set<Flavor>();
-  for (const v of patch) {
-    const iface = interfaceFromGameVersion(v);
-    const flavor = iface === undefined ? undefined : flavorFromInterface(iface);
-    if (flavor) flavors.add(flavor);
-  }
-  return [...flavors];
+  return flavorsFromGameVersions(patch);
 }
 
 /**
@@ -95,6 +89,7 @@ export function createTukuiSource(options: TukuiSourceOptions = {}): Source<Tuku
         version: addon.version,
         packageName: `${slug}-${addon.version}.zip`,
         pageUrl: addon.web_url,
+        title: addon.name,
         expectedFolders: addon.directories,
         downloadUrl: addon.url,
       };

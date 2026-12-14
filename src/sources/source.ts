@@ -3,6 +3,7 @@ import type { Flavor } from "../core/flavor.ts";
 export const SOURCE = {
   GITHUB: "github",
   TUKUI: "tukui",
+  WOWINTERFACE: "wowinterface",
 } as const;
 
 export type SourceId = (typeof SOURCE)[keyof typeof SOURCE];
@@ -28,6 +29,10 @@ export interface ResolvedPackage {
   packageName: string;
   /** Human-facing page for the release, if the source has one. */
   pageUrl?: string;
+  /** The addon's display name, when the ref alone doesn't say (e.g. a numeric ID). */
+  title?: string;
+  /** Things the user should know that don't stop the install. */
+  warnings?: string[];
   /**
    * Addon folders the source says the package contains. When set, an install
    * whose package holds a different set of folders is refused.

@@ -7,6 +7,8 @@ export interface InstalledAddon {
   source: SourceId;
   /** Source-specific reference, e.g. `owner/repo` for GitHub. */
   ref: string;
+  /** Display name from the source, when it has one. */
+  title?: string;
   version: string;
   flavor: Flavor;
   /** Addon folders under `AddOns` this addon owns. */

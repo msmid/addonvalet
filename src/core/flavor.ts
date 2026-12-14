@@ -12,6 +12,17 @@ export const FLAVORS = [
 
 export type Flavor = (typeof FLAVORS)[number];
 
+/** The flavors a list of game version strings covers; unrecognised versions are skipped. */
+export function flavorsFromGameVersions(versions: readonly string[]): Flavor[] {
+  const flavors = new Set<Flavor>();
+  for (const v of versions) {
+    const iface = interfaceFromGameVersion(v);
+    const flavor = iface === undefined ? undefined : flavorFromInterface(iface);
+    if (flavor) flavors.add(flavor);
+  }
+  return [...flavors];
+}
+
 export function isFlavor(value: string): value is Flavor {
   return (FLAVORS as readonly string[]).includes(value);
 }
@@ -57,13 +68,13 @@ export function tocSuffixes(flavor: Flavor): readonly string[] {
 }
 
 /**
- * Interface number of a game version string: "1.15.9" -> 11509, "12.1.7" -> 120107.
- * Returns undefined for anything that isn't `major.minor.patch`.
+ * Interface number of a game version string: "1.15.9" -> 11509, "12.1.7" -> 120107,
+ * "6.2" -> 60200. Returns undefined for anything that isn't `major.minor[.patch]`.
  */
 export function interfaceFromGameVersion(version: string): number | undefined {
-  const m = /^(\d+)\.(\d+)\.(\d+)$/.exec(version.trim());
+  const m = /^(\d+)\.(\d+)(?:\.(\d+))?$/.exec(version.trim());
   if (!m) return undefined;
-  const [major, minor, patch] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const [major, minor, patch] = [Number(m[1]), Number(m[2]), Number(m[3] ?? 0)];
   if (minor > 99 || patch > 99) return undefined;
   return major * 10000 + minor * 100 + patch;
 }
