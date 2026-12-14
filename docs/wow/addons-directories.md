@@ -61,12 +61,24 @@ wpm's mapping lives in `GAME_FOLDER` in `src/core/flavor.ts`. Flavors without an
 - **`_classic_` changes meaning over time.** When Blizzard moves progression Classic to the next expansion, `GAME_FOLDER.mists` has to move with it, or wpm will install the wrong flavor's packages there.
 - **Test clients aren't mapped.** Use `--addons-dir <game folder>/Interface/AddOns --flavor <flavor>` for `_ptr_`, `_beta_` and the other test folders.
 
+## Where installs are found
+
+When no folder is given, wpm looks in these places (`src/core/detect.ts`) and keeps those containing at least one known game folder:
+
+| OS | Places |
+|---|---|
+| macOS | `/Applications/World of Warcraft`, `~/Applications/World of Warcraft` |
+| Windows | `InstallPath` under `HKLM\SOFTWARE\WOW6432Node\Blizzard Entertainment\World of Warcraft` (usually ends in a game folder such as `\_retail_\`, so wpm uses its parent), then `%ProgramFiles(x86)%\World of Warcraft` and `%ProgramFiles%\World of Warcraft` |
+| Linux (Wine) | `<prefix>/drive_c/Program Files (x86)/World of Warcraft` and `.../Program Files/World of Warcraft`, for the prefixes `$WINEPREFIX` or `~/.wine`, `~/Games/*` (Lutris), `~/.steam/steam/steamapps/compatdata/*/pfx` and `~/.local/share/Steam/steamapps/compatdata/*/pfx` (Proton), `~/.local/share/bottles/bottles/*` and the Flatpak Bottles equivalent |
+
+Checked on a real macOS install only (2026-12-14). The Windows registry lookup and the Linux prefixes are covered by tests with a simulated file system.
+
 ## Checking an install
 
-List the game folders present:
+`wpm where` shows what wpm found. By hand:
 
 ```sh
 ls "/Applications/World of Warcraft"
 ```
 
-`.build.info` names the installed products and their builds. It is a pipe-separated table; its product codes (such as `wow`, `wow_classic`, `wow_classic_era`) are the authoritative link between game folders and products, and a future version of wpm could read it instead of relying on folder names.
+`.build.info` names the installed products and their builds. It is a pipe-separated table whose header names the columns (`Branch!STRING:0|Active!DEC:1|...|Version!STRING:0|Product!STRING:0`); `wpm where` prints its `Product` and `Version` columns. Its product codes (such as `wow`, `wow_classic`, `wow_classic_era`) are the authoritative link between game folders and products; wpm could match on them instead of folder names in future.

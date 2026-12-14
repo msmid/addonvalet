@@ -1,6 +1,6 @@
 # Using the wpm CLI
 
-`wpm` installs and updates World of Warcraft addons from GitHub releases, WoWInterface and Tukui (ElvUI and Tukui). It is a prototype with four commands: `install`, `update`, `remove` and `list`.
+`wpm` installs and updates World of Warcraft addons from GitHub releases, WoWInterface and Tukui (ElvUI and Tukui). It is a prototype with five commands: `install`, `update`, `remove`, `list` and `where`.
 
 ## Running it
 
@@ -15,16 +15,37 @@ bun run src/cli.ts --help
 
 ## Choosing where addons go
 
-Every command acts on one flavor's `Interface/AddOns` folder. There are two ways to name it.
+Every command acts on one flavor's `Interface/AddOns` folder. wpm finds it in this order:
 
-**The WoW folder and a flavor (normal use).** Point `--wow-dir` at the World of Warcraft install folder; wpm picks the game folder for the flavor and uses its `Interface/AddOns`:
+1. `--addons-dir` or `--wow-dir`, if given;
+2. `WPM_ADDONS_DIR` or `WPM_WOW_DIR`, if set;
+3. otherwise, the WoW install it finds on this machine.
+
+Run `wpm where` to see what it found and which folder it will use.
+
+**Found automatically (normal use).** With no folder option, wpm looks for World of Warcraft:
+
+| OS | Where it looks |
+|---|---|
+| macOS | `/Applications/World of Warcraft`, `~/Applications/World of Warcraft` |
+| Windows | the install path the Battle.net launcher records in the registry, then `World of Warcraft` under Program Files (x86) and Program Files |
+| Linux | `World of Warcraft` under `drive_c/Program Files (x86)` or `drive_c/Program Files` of: `$WINEPREFIX` (default `~/.wine`), every Lutris prefix in `~/Games/`, Steam Proton prefixes, and Bottles bottles (native and Flatpak) |
+
+A folder counts as an install when it contains at least one known game folder (`_retail_`, `_classic_era_`, `_classic_`, `_anniversary_`). If wpm finds several installs, it lists them and asks for `--wow-dir`.
+
+```sh
+wpm install BigWigsMods/BigWigs        # uses the install wpm found, if it has a single game folder
+wpm install BigWigsMods/BigWigs --flavor classic
+```
+
+**The WoW folder and a flavor.** Point `--wow-dir` at the World of Warcraft install folder when it's somewhere else; wpm picks the game folder for the flavor and uses its `Interface/AddOns`:
 
 ```sh
 wpm install BigWigsMods/BigWigs --wow-dir "/Applications/World of Warcraft" --flavor retail
 # installs into /Applications/World of Warcraft/_retail_/Interface/AddOns
 ```
 
-`--flavor` can be left out when the WoW folder contains only one game folder. With several, wpm lists them and asks for `--flavor`.
+`--flavor` can be left out when the WoW folder contains only one game folder. With several, wpm lists them and asks for `--flavor`. A flavor whose game folder isn't there is refused (wpm never creates a game folder).
 
 **An AddOns folder directly (override).** `--addons-dir` uses the folder exactly as given. Use it for a test copy, for test clients such as `_ptr_`, or for flavors without a known game folder. The flavor is guessed from a game folder name in the path (`_retail_`, `_classic_era_`, `_classic_`, `_anniversary_`); otherwise pass `--flavor`:
 
@@ -102,6 +123,18 @@ Addons are named as `list` prints them (`BigWigsMods/BigWigs`, `tukui:elvui`, `w
 
 Deletes the named addons' folders from `AddOns` and removes them from the manifest. Names work as for `update`. Only folders wpm recorded for the addon are deleted; addons it didn't install can't be removed with it. Settings in `WTF/.../SavedVariables` are kept, so reinstalling restores them.
 
+### `wpm where`
+
+Shows the WoW installs wpm found (or was given), how it found each, the products and builds the launcher recorded in `.build.info`, each game folder with its `AddOns` path, the folder other commands will use, and the cache folder. It changes nothing. It exits with 1 when commands couldn't pick a folder, and says why:
+
+```
+WoW folder:   /Applications/World of Warcraft  (default location)
+Products:     wow 10.0.2.47631
+Game folder:  _retail_ (retail)  /Applications/World of Warcraft/_retail_/Interface/AddOns
+Using:        /Applications/World of Warcraft/_retail_/Interface/AddOns (retail)
+Cache:        /Users/me/Library/Caches/wpm
+```
+
 ### `wpm list`
 
 Lists the addons wpm installed in the chosen AddOns folder, with version, flavor and folder count, and the channel when it isn't stable. Addons installed by hand or by other managers aren't listed.
@@ -110,7 +143,7 @@ Lists the addons wpm installed in the chosen AddOns folder, with version, flavor
 
 | Option | Commands | Meaning |
 |---|---|---|
-| `--wow-dir <dir>` | all | The World of Warcraft install folder. Default: `WPM_WOW_DIR`. |
+| `--wow-dir <dir>` | all | The World of Warcraft install folder. Default: `WPM_WOW_DIR`, then the install wpm finds. |
 | `--flavor <name>` | all | `retail`, `classic`, `bcc`, `wrath`, `cata`, `mists`, `titan` or `forever`. Optional when it can be worked out from the folders. |
 | `--addons-dir <dir>` | all | Use this `Interface/AddOns` folder instead of the one in the WoW folder. Default: `WPM_ADDONS_DIR`. |
 | `--pre` | install, update | Allow prereleases (GitHub only). For `update`, switches the addons to prereleases. |

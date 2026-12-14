@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-import { resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import {
   displayRef,
@@ -12,6 +12,7 @@ import {
   updateAddons,
 } from "./core/addons.ts";
 import { createJsonCache, defaultCacheDir } from "./core/cache.ts";
+import { type DetectedInstall, detectInstalls, inspectInstall, readBuildInfo } from "./core/detect.ts";
 import { FLAVORS, type Flavor, isFlavor } from "./core/flavor.ts";
 import { defaultStateDir, type InstallLayout } from "./core/install.ts";
 import { LocationError, resolveLocation } from "./core/location.ts";
@@ -29,6 +30,7 @@ Usage:
   wpm update [<addon>...] [options]  Update installed addons (all when none named)
   wpm remove <addon>... [options]    Delete installed addons and forget them
   wpm list [options]                 List addons wpm installed
+  wpm where [options]                Show the WoW install and AddOns folder wpm uses
 
 For update and remove, an addon can also be named by its repo name or title
 as shown by list (e.g. BigWigs, Bartender4, elvui).
@@ -39,7 +41,8 @@ Addons:
   wowinterface:<id>, wowi:<id>, or page URL   WoWInterface
 
 Options:
-  --wow-dir <dir>     The World of Warcraft install folder (or WPM_WOW_DIR)
+  --wow-dir <dir>     The World of Warcraft install folder (or WPM_WOW_DIR);
+                      found automatically when neither folder option is given
   --flavor <name>     ${FLAVORS.join(" | ")}
                       Optional when the install has a single game folder
   --addons-dir <dir>  Use this Interface/AddOns folder instead of the one in
@@ -156,6 +159,75 @@ function resolveNames(
     }
   }
   return { keys, errors };
+}
+
+/** `wpm where`: what was found, how, and which AddOns folder commands would use. Read-only. */
+async function where(values: LocationFlags & { json?: boolean }): Promise<number> {
+  if (values.flavor !== undefined && !isFlavor(values.flavor)) {
+    throw new UsageError(`unknown flavor "${values.flavor}"; expected one of ${FLAVORS.join(", ")}`);
+  }
+  const anyFlag = values["wow-dir"] !== undefined || values["addons-dir"] !== undefined;
+  const wowDirArg = anyFlag ? values["wow-dir"] : process.env.WPM_WOW_DIR || undefined;
+  const addonsDirArg = anyFlag ? values["addons-dir"] : process.env.WPM_ADDONS_DIR || undefined;
+  const cacheDir = process.env.WPM_CACHE_DIR || defaultCacheDir();
+
+  let installs: DetectedInstall[] = [];
+  if (addonsDirArg === undefined) {
+    installs =
+      wowDirArg !== undefined
+        ? [await inspectInstall(resolve(wowDirArg), values["wow-dir"] !== undefined ? "--wow-dir" : "WPM_WOW_DIR")]
+        : await detectInstalls();
+  }
+  const products = await Promise.all(installs.map((i) => readBuildInfo(i.wowDir)));
+
+  // Which folder other commands would use, or why they can't pick one.
+  let selected: { addonsDir: string; flavor: Flavor } | undefined;
+  let problem: string | undefined;
+  try {
+    const loc = await resolveLocation({
+      wowDir: wowDirArg ?? (installs.length === 1 ? installs[0]!.wowDir : undefined),
+      addonsDir: addonsDirArg,
+      flavor: values.flavor,
+      detect: async () => installs,
+    });
+    selected = { addonsDir: loc.addonsDir, flavor: loc.flavor };
+  } catch (err) {
+    problem = err instanceof Error ? err.message : String(err);
+  }
+
+  if (values.json) {
+    const out = {
+      installs: installs.map((i, n) => ({
+        ...i,
+        products: products[n],
+        gameFolders: i.gameFolders.map((g) => ({ ...g, addonsDir: join(i.wowDir, g.folder, "Interface", "AddOns") })),
+      })),
+      selected,
+      problem,
+      cacheDir,
+    };
+    console.log(JSON.stringify(out, null, 2));
+    return selected ? 0 : 1;
+  }
+
+  if (addonsDirArg !== undefined) {
+    console.log(`AddOns folder given by ${values["addons-dir"] !== undefined ? "--addons-dir" : "WPM_ADDONS_DIR"}`);
+  } else if (installs.length === 0) {
+    console.log("No World of Warcraft install found.");
+  }
+  installs.forEach((install, n) => {
+    console.log(`WoW folder:   ${install.wowDir}  (${install.via})`);
+    const p = products[n] ?? [];
+    if (p.length) console.log(`Products:     ${p.map((x) => `${x.product} ${x.version}`).join(", ")}`);
+    if (install.gameFolders.length === 0) console.log("Game folders: none known");
+    for (const g of install.gameFolders) {
+      console.log(`Game folder:  ${g.folder} (${g.flavor})  ${join(install.wowDir, g.folder, "Interface", "AddOns")}`);
+    }
+  });
+  if (selected) console.log(`Using:        ${selected.addonsDir} (${selected.flavor})`);
+  else if (problem) console.log(`Using:        nothing yet: ${problem}`);
+  console.log(`Cache:        ${cacheDir}`);
+  return selected ? 0 : 1;
 }
 
 async function main(argv: string[]): Promise<number> {
@@ -275,6 +347,9 @@ async function main(argv: string[]): Promise<number> {
       if (values.json) console.log(JSON.stringify({ addonsDir: layout.addonsDir, removed, errors }, null, 2));
       return errors.length ? 1 : 0;
     }
+
+    case "where":
+      return where(values);
 
     case "list": {
       const { layout } = await locate(values);

@@ -14,9 +14,12 @@ afterEach(async () => {
 
 describe("resolveLocation with wowDir", () => {
   test("derives AddOns from the flavor's game folder", async () => {
-    expect(await resolveLocation({ wowDir: wow, flavor: "retail" })).toEqual({
+    await mkdir(join(wow, "_retail_"));
+    await mkdir(join(wow, "_classic_era_"));
+    expect(await resolveLocation({ wowDir: wow, flavor: "retail" })).toMatchObject({
       addonsDir: join(wow, "_retail_", "Interface", "AddOns"),
       flavor: "retail",
+      wowDir: wow,
     });
     expect((await resolveLocation({ wowDir: wow, flavor: "classic" })).addonsDir).toBe(
       join(wow, "_classic_era_", "Interface", "AddOns"),
@@ -37,6 +40,13 @@ describe("resolveLocation with wowDir", () => {
 
   test("explains when there are no game folders", async () => {
     await expect(resolveLocation({ wowDir: wow })).rejects.toThrow(/no known game folders/);
+  });
+
+  test("refuses a flavor whose game folder isn't there, instead of creating it", async () => {
+    await mkdir(join(wow, "_retail_"));
+    await expect(resolveLocation({ wowDir: wow, flavor: "classic" })).rejects.toThrow(
+      /classic isn't installed .*no _classic_era_ folder; found: _retail_/,
+    );
   });
 
   test("points to --addons-dir for flavors without a known folder", async () => {
@@ -60,7 +70,33 @@ describe("resolveLocation with addonsDir", () => {
   });
 });
 
-test("rejects both folders, and neither", async () => {
+test("rejects both folders", async () => {
   await expect(resolveLocation({ wowDir: wow, addonsDir: wow })).rejects.toThrow(/not both/);
-  await expect(resolveLocation({})).rejects.toThrow(/WPM_WOW_DIR/);
+});
+
+describe("resolveLocation without a folder", () => {
+  const install = (wowDir: string) => ({ wowDir, gameFolders: [], via: "default location" });
+
+  test("uses the one detected install", async () => {
+    await mkdir(join(wow, "_retail_"));
+    const loc = await resolveLocation({ detect: async () => [install(wow)] });
+    expect(loc).toMatchObject({ addonsDir: join(wow, "_retail_", "Interface", "AddOns"), flavor: "retail", wowDir: wow });
+    expect(loc.detected?.via).toBe("default location");
+  });
+
+  test("explains when nothing or several installs are found", async () => {
+    await expect(resolveLocation({ detect: async () => [] })).rejects.toThrow(/couldn't find World of Warcraft.*WPM_WOW_DIR/);
+    await expect(resolveLocation({ detect: async () => [install("/a"), install("/b")] })).rejects.toThrow(
+      /several World of Warcraft installs \(\/a, \/b\)/,
+    );
+  });
+
+  test("isn't used when a folder is given", async () => {
+    const detect = async () => {
+      throw new Error("detection should not run");
+    };
+    await mkdir(join(wow, "_retail_"));
+    await resolveLocation({ wowDir: wow, flavor: "retail", detect });
+    await resolveLocation({ addonsDir: join(wow, "_retail_", "Interface", "AddOns"), detect });
+  });
 });
