@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import type { JsonCache } from "../core/cache.ts";
 import { toPackagerFlavor } from "../core/flavor.ts";
 import {
   CHANNEL,
@@ -53,6 +54,11 @@ export interface GitHubSourceOptions {
   /** Personal access token; raises the API limit from 60 to 5000 requests/hour. */
   token?: string;
   fetch?: typeof fetch;
+  /**
+   * Keeps release lists (revalidated by ETag) and release.json files (stored
+   * once per asset ID, since assets don't change) between runs.
+   */
+  cache?: JsonCache;
 }
 
 const OWNER_REPO = /^[A-Za-z0-9-]+\/[A-Za-z0-9._-]+$/;
@@ -106,6 +112,29 @@ export function createGitHubSource(options: GitHubSourceOptions = {}): Source<Gi
     return (await check(res, what)).json() as Promise<T>;
   }
 
+  async function getReleases(ref: string): Promise<GhRelease[]> {
+    const path = `/repos/${ref}/releases?per_page=20`;
+    const what = `${ref} releases`;
+    if (!options.cache) return getJson<GhRelease[]>(path, what);
+    const got = await options.cache.get<GhRelease[]>(`github/releases/${ref.toLowerCase()}`, `${API}${path}`, {
+      fetch: doFetch,
+      headers: apiHeaders("application/vnd.github+json"),
+      // A stale release list could hide an update; better to fail.
+      staleIfErrorMs: 0,
+      onError: async (res) => {
+        await check(res, what);
+        throw new SourceError(`GitHub returned ${res.status} for ${what}`);
+      },
+    });
+    return got.value;
+  }
+
+  async function getReleaseMetadata(asset: GhAsset): Promise<ReleaseMetadata> {
+    const load = async () => JSON.parse(new TextDecoder().decode(await fetchAsset(asset))) as ReleaseMetadata;
+    const id = /\/assets\/(\d+)$/.exec(asset.url)?.[1];
+    return options.cache && id ? options.cache.immutable(`github/assets/${id}`, load) : load();
+  }
+
   /**
    * Fetch an asset's bytes. The API answers with a redirect to a signed URL on
    * another host; follow it by hand so the token isn't sent there.
@@ -130,7 +159,7 @@ export function createGitHubSource(options: GitHubSourceOptions = {}): Source<Gi
     parseRef: parseGitHubRef,
 
     async resolve(ref: string, { flavor, channel }: ResolveOptions): Promise<GitHubPackage> {
-      const releases = await getJson<GhRelease[]>(`/repos/${ref}/releases?per_page=20`, `${ref} releases`);
+      const releases = await getReleases(ref);
       const release = releases.find(
         (r) => !r.draft && (channel === CHANNEL.PRERELEASE || !r.prerelease),
       );
@@ -142,7 +171,7 @@ export function createGitHubSource(options: GitHubSourceOptions = {}): Source<Gi
           `${ref} ${release.tag_name} has no release.json, so wpm can't tell which file to install (see docs/adr/0003).`,
         );
       }
-      const meta = JSON.parse(new TextDecoder().decode(await fetchAsset(metaAsset))) as ReleaseMetadata;
+      const meta = await getReleaseMetadata(metaAsset);
 
       const want = toPackagerFlavor(flavor);
       const candidates = meta.releases.filter((r) => r.metadata.some((m) => m.flavor === want));

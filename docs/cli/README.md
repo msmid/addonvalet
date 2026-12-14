@@ -1,6 +1,6 @@
 # Using the wpm CLI
 
-`wpm` installs and updates World of Warcraft addons from GitHub releases, WoWInterface and Tukui (ElvUI and Tukui). It is a prototype: it has `install` and `list` only.
+`wpm` installs and updates World of Warcraft addons from GitHub releases, WoWInterface and Tukui (ElvUI and Tukui). It is a prototype with four commands: `install`, `update`, `remove` and `list`.
 
 ## Running it
 
@@ -88,9 +88,23 @@ An install is refused if:
 
 A folder of the same name that wpm didn't install is overwritten, and the output names it. Back up `AddOns` before the first run against a real install.
 
+### `wpm update [<addon>...]`
+
+Checks every addon wpm installed in the chosen AddOns folder, or only the named ones, and updates those with a newer version. Each addon is updated from the source it was installed from. A failure is reported and the other addons still update.
+
+- `--check` only lists which addons have a newer version; nothing is downloaded or changed.
+- An addon installed with `--pre` keeps following prereleases. `wpm update <addon> --pre` switches named addons to prereleases.
+- `--force` reinstalls even addons that are up to date.
+
+Addons are named as `list` prints them (`BigWigsMods/BigWigs`, `tukui:elvui`, `wowinterface:11190`), or, case-insensitively, by GitHub repo name (`bigwigs`) or title (`bartender4`, `"Titan Panel"`). A name matching several addons is refused with the list of matches.
+
+### `wpm remove <addon>...`
+
+Deletes the named addons' folders from `AddOns` and removes them from the manifest. Names work as for `update`. Only folders wpm recorded for the addon are deleted; addons it didn't install can't be removed with it. Settings in `WTF/.../SavedVariables` are kept, so reinstalling restores them.
+
 ### `wpm list`
 
-Lists the addons wpm installed in the chosen AddOns folder, with version, flavor and folder count. Addons installed by hand or by other managers aren't listed.
+Lists the addons wpm installed in the chosen AddOns folder, with version, flavor and folder count, and the channel when it isn't stable. Addons installed by hand or by other managers aren't listed.
 
 ## Options
 
@@ -99,9 +113,10 @@ Lists the addons wpm installed in the chosen AddOns folder, with version, flavor
 | `--wow-dir <dir>` | all | The World of Warcraft install folder. Default: `WPM_WOW_DIR`. |
 | `--flavor <name>` | all | `retail`, `classic`, `bcc`, `wrath`, `cata`, `mists`, `titan` or `forever`. Optional when it can be worked out from the folders. |
 | `--addons-dir <dir>` | all | Use this `Interface/AddOns` folder instead of the one in the WoW folder. Default: `WPM_ADDONS_DIR`. |
-| `--pre` | install | Allow prereleases. |
-| `--force` | install | Reinstall even if already at the latest version. |
-| `--refresh` | install | Download source catalogs again instead of using cached copies. |
+| `--pre` | install, update | Allow prereleases (GitHub only). For `update`, switches the addons to prereleases. |
+| `--force` | install, update | Reinstall even if already at the latest version. |
+| `--check` | update | Only show which addons have a newer version. |
+| `--refresh` | install, update | Download source catalogs again instead of using cached copies. |
 | `--json` | all | Print one JSON document instead of text. |
 | `-h`, `--help` | | Show usage. |
 
@@ -125,7 +140,7 @@ Flavors as used by wpm:
 | `WPM_WOW_DIR` | Default for `--wow-dir`. |
 | `WPM_ADDONS_DIR` | Default for `--addons-dir`. |
 | `WPM_CACHE_DIR` | Where catalogs are cached. Default: the system cache folder (see [Cache](#cache)). |
-| `GITHUB_TOKEN` | A GitHub personal access token. Without one GitHub allows 60 API requests an hour; with one, 5000. Each install uses about three. The token is sent only to `api.github.com`. |
+| `GITHUB_TOKEN` | A GitHub personal access token. Without one GitHub allows 60 API requests an hour; with one, 5000. A first install uses three; checking an installed addon for updates uses one (see [Cache](#cache)). The token is sent only to `api.github.com`. |
 
 A flag always wins over an environment variable. With `WPM_WOW_DIR` set, passing `--addons-dir` uses that folder; it isn't an error.
 
@@ -220,6 +235,34 @@ wowinterface:11190 (Bartender4)  4.19.3  [retail]  1 folder(s)
 
 The same addon installed from two sources would share folders, so the second install is refused. Pick one source per addon.
 
+Check for updates, then update everything:
+
+```sh
+wpm update --check --flavor retail
+```
+
+```
+BigWigsMods/BigWigs v431.1 -> v432.0 available
+tukui:elvui (ElvUI) 16.04 is up to date
+wowinterface:11190 (Bartender4) 4.19.3 is up to date
+1 update(s) available, 2 up to date
+```
+
+```sh
+wpm update --flavor retail
+```
+
+Update or remove single addons by name:
+
+```sh
+wpm update bigwigs elvui --flavor retail
+wpm remove "Titan Panel" --flavor retail
+```
+
+```
+removed wowinterface:8092 (Titan Panel) 9.3.7 (16 folder(s))
+```
+
 ## JSON output
 
 With `--json`, each command prints one JSON document.
@@ -273,17 +316,46 @@ With `--json`, each command prints one JSON document.
 }
 ```
 
+`update` prints the same shape as `install`, with an extra `errors` list for names that matched no installed addon. With `--check`, results have `status` `update-available` (with `previousVersion`) or `up-to-date`.
+
+`remove` prints the removed addons (each with its former manifest entry, `removedFolders` and `missingFolders`) and any errors:
+
+```json
+{
+  "addonsDir": "/Applications/World of Warcraft/_retail_/Interface/AddOns",
+  "removed": [
+    {
+      "key": "wowinterface:8092",
+      "addon": { "source": "wowinterface", "ref": "8092", "title": "Titan Panel", "version": "9.3.7", "folders": ["Titan", "TitanBag"] },
+      "removedFolders": ["Titan", "TitanBag"],
+      "missingFolders": []
+    }
+  ],
+  "errors": []
+}
+```
+
 ## Exit codes
 
 | Code | Meaning |
 |---|---|
 | 0 | Success. |
-| 1 | At least one addon failed to install, or an unexpected error. |
+| 1 | At least one addon failed (install, update or remove), a name matched no installed addon or several, or an unexpected error. |
 | 2 | Bad usage: unknown command or option, missing folder, unknown flavor. |
 
 ## Cache
 
-wpm caches source catalogs per user, shared by all game folders. Today that is only WoWInterface's file list, which wpm reads for the game versions each addon supports. Versions, download links and checksums are always fetched fresh, so the cache never hides an update.
+wpm keeps a per-user cache, shared by all game folders:
+
+| What | Kept for | Why |
+|---|---|---|
+| WoWInterface file list | its `max-age` (1 hour), then downloaded again | only read for the game versions each addon supports |
+| GitHub release lists | its `max-age` (60 seconds), then revalidated | GitHub answers `304 Not Modified` when nothing changed, so only changed lists are downloaded again |
+| GitHub `release.json` files | forever, by asset ID | assets never change once uploaded; skipping them halves the API requests per update check |
+
+WoWInterface and Tukui versions, download links and checksums are always fetched fresh, and GitHub release lists are never older than a minute without being confirmed, so the cache doesn't hide updates.
+
+Without a token, GitHub counts each `304` against its 60-requests-an-hour limit (checked 2026-12-14), so revalidating saves bandwidth but not requests. GitHub documents conditional requests as free; that may hold with a token and is untested.
 
 | OS | Folder |
 |---|---|
@@ -292,7 +364,7 @@ wpm caches source catalogs per user, shared by all game folders. Today that is o
 | Linux | `$XDG_CACHE_HOME/wpm/` (default `~/.cache/wpm/`) |
 
 - A copy is used for as long as the source's `Cache-Control: max-age` allows (an hour for WoWInterface), then downloaded again.
-- If that download fails, a copy up to 7 days old is used instead and the install prints a warning saying so.
+- If the WoWInterface download fails, a copy up to 7 days old is used instead and the install prints a warning saying so. GitHub release lists never fall back to an old copy: the command fails instead of possibly missing an update.
 - `--refresh` ignores fresh copies for one run.
 - Deleting the folder is always safe.
 

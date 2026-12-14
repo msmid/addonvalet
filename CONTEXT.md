@@ -44,6 +44,10 @@ _Avoid_: provider, registry (except for the hosted sites specifically), repo
 One published version of an addon on a source, which may offer several packages.
 _Avoid_: build, tag
 
+**Release channel**:
+Which releases an addon follows: stable, or prerelease (also accepts alphas and betas). Only GitHub has prereleases.
+_Avoid_: track, branch, release type
+
 **Package**:
 The installable ZIP the author's packager built for a release and one or more flavors.
 _Avoid_: archive, asset (asset is GitHub's word for any attached file)

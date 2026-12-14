@@ -1,9 +1,26 @@
-import { rm, stat } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
+import { mkdir, rename, rm, stat } from "node:fs/promises";
 import { join } from "node:path";
-import { type Channel, type ResolvedPackage, SOURCE, type Source, type SourceId, type VerifiedBy } from "../sources/source.ts";
+import {
+  CHANNEL,
+  type Channel,
+  type ResolvedPackage,
+  SOURCE,
+  type Source,
+  type SourceId,
+  type VerifiedBy,
+} from "../sources/source.ts";
 import type { Flavor } from "./flavor.ts";
 import { type InstallLayout, installPackage } from "./install.ts";
-import { addonKey, folderConflicts, readManifest, writeManifest } from "./manifest.ts";
+import {
+  addonKey,
+  folderConflicts,
+  type InstalledAddon,
+  isPlainFolderName,
+  type Manifest,
+  readManifest,
+  writeManifest,
+} from "./manifest.ts";
 
 export interface InstallRequest {
   /** What the user typed: `owner/repo`, a URL, etc. */
@@ -12,6 +29,8 @@ export interface InstallRequest {
   channel: Channel;
   /** Reinstall even if the manifest already has this version. */
   force?: boolean;
+  /** Only report whether a newer version exists; download nothing. */
+  checkOnly?: boolean;
 }
 
 /**
@@ -23,7 +42,17 @@ export function displayRef(source: SourceId, ref: string): string {
 }
 
 export type InstallResult =
-  | { status: "up-to-date"; key: string; source: SourceId; ref: string; version: string; folders: string[] }
+  | { status: "up-to-date"; key: string; source: SourceId; ref: string; title?: string; version: string; folders: string[] }
+  | {
+      status: "update-available";
+      key: string;
+      source: SourceId;
+      ref: string;
+      title?: string;
+      version: string;
+      previousVersion: string;
+      warnings: string[];
+    }
   | {
       status: "installed" | "updated";
       key: string;
@@ -80,7 +109,27 @@ export async function installAddon<P extends ResolvedPackage>(
   const manifest = await readManifest(layout.stateDir);
   const previous = manifest.addons[key];
   if (previous && previous.version === pkg.version && previous.flavor === req.flavor && !req.force) {
-    return { status: "up-to-date", key, source: source.id, ref, version: pkg.version, folders: previous.folders };
+    return {
+      status: "up-to-date",
+      key,
+      source: source.id,
+      ref,
+      title: pkg.title ?? previous.title,
+      version: pkg.version,
+      folders: previous.folders,
+    };
+  }
+  if (req.checkOnly && previous) {
+    return {
+      status: "update-available",
+      key,
+      source: source.id,
+      ref,
+      title: pkg.title ?? previous.title,
+      version: pkg.version,
+      previousVersion: previous.version,
+      warnings: pkg.warnings ?? [],
+    };
   }
 
   const { bytes, verifiedBy } = await source.download(pkg);
@@ -120,7 +169,9 @@ export async function installAddon<P extends ResolvedPackage>(
 
   const now = new Set(folders.map((f) => f.toLowerCase()));
   const removedFolders = (previous?.folders ?? []).filter((f) => !now.has(f.toLowerCase()));
-  for (const f of removedFolders) await rm(join(layout.addonsDir, f), { recursive: true, force: true });
+  for (const f of removedFolders) {
+    if (isPlainFolderName(f)) await rm(join(layout.addonsDir, f), { recursive: true, force: true });
+  }
 
   manifest.addons[key] = {
     source: source.id,
@@ -128,6 +179,7 @@ export async function installAddon<P extends ResolvedPackage>(
     title: pkg.title,
     version: pkg.version,
     flavor: req.flavor,
+    channel: req.channel === CHANNEL.STABLE ? undefined : req.channel,
     folders,
     packageName: pkg.packageName,
     installedAt: new Date().toISOString(),
@@ -150,4 +202,135 @@ export async function installAddon<P extends ResolvedPackage>(
     replacedUnmanaged,
     verifiedBy,
   };
+}
+
+// ---- finding, updating and removing installed addons ----------------------
+
+/**
+ * Manifest keys matching what the user typed. Tries, in order: the exact form
+ * a source accepts (`owner/repo`, `wowi:11190`, `tukui:elvui`); then, case-
+ * insensitively, the displayed name, the ref, the GitHub repo name, or the title.
+ */
+export function findInstalled(manifest: Manifest, query: string, sources: readonly Source[]): string[] {
+  const q = query.trim();
+  for (const source of sources) {
+    if (!source.claims(q)) continue;
+    try {
+      const key = addonKey(source.id, source.parseRef(q));
+      if (manifest.addons[key]) return [key];
+    } catch {
+      // not a valid ref for this source; fall through to name matching
+    }
+  }
+  const lower = q.toLowerCase();
+  return Object.entries(manifest.addons)
+    .filter(([, a]) => {
+      const names = [displayRef(a.source, a.ref), a.ref, a.title ?? ""];
+      if (a.source === SOURCE.GITHUB) names.push(a.ref.split("/")[1] ?? "");
+      return names.some((n) => n.toLowerCase() === lower);
+    })
+    .map(([key]) => key);
+}
+
+export interface UpdateOptions {
+  flavor: Flavor;
+  /** Manifest keys to update; all addons when absent. */
+  keys?: string[];
+  checkOnly?: boolean;
+  force?: boolean;
+  /** Use this channel instead of the one each addon was installed from. */
+  channel?: Channel;
+}
+
+export type UpdateOutcome =
+  | InstallResult
+  | { status: "error"; key: string; source: SourceId; ref: string; error: string };
+
+/** Update installed addons one by one; a failure is reported and the rest continue. */
+export async function updateAddons(
+  layout: InstallLayout,
+  sources: readonly Source[],
+  options: UpdateOptions,
+  onResult?: (outcome: UpdateOutcome) => void,
+): Promise<UpdateOutcome[]> {
+  const manifest = await readManifest(layout.stateDir);
+  const keys = options.keys ?? Object.keys(manifest.addons).sort();
+  const outcomes: UpdateOutcome[] = [];
+  for (const key of keys) {
+    const entry = manifest.addons[key];
+    if (!entry) continue;
+    let outcome: UpdateOutcome;
+    try {
+      const source = sources.find((s) => s.id === entry.source);
+      if (!source) throw new Error(`no source "${entry.source}" available`);
+      outcome = await installAddon(layout, source, {
+        input: displayRef(entry.source, entry.ref),
+        flavor: options.flavor,
+        channel: options.channel ?? entry.channel ?? CHANNEL.STABLE,
+        force: options.force,
+        checkOnly: options.checkOnly,
+      });
+    } catch (err) {
+      outcome = {
+        status: "error",
+        key,
+        source: entry.source,
+        ref: entry.ref,
+        error: err instanceof Error ? err.message : String(err),
+      };
+    }
+    outcomes.push(outcome);
+    onResult?.(outcome);
+  }
+  return outcomes;
+}
+
+export interface RemoveResult {
+  key: string;
+  addon: InstalledAddon;
+  removedFolders: string[];
+  /** Folders the manifest listed that were already gone. */
+  missingFolders: string[];
+}
+
+export class NotInstalledError extends Error {
+  override name = "NotInstalledError";
+}
+
+/**
+ * Delete an addon's folders and forget it. Folders are first moved aside, so
+ * a failure part-way leaves AddOns and the manifest as they were.
+ */
+export async function removeAddon(layout: InstallLayout, key: string): Promise<RemoveResult> {
+  const manifest = await readManifest(layout.stateDir);
+  const addon = manifest.addons[key];
+  if (!addon) throw new NotInstalledError(`${key} isn't installed by wpm`);
+  const unsafe = addon.folders.filter((f) => !isPlainFolderName(f));
+  if (unsafe.length) throw new Error(`manifest entry ${key} has invalid folder names: ${unsafe.join(", ")}`);
+
+  const trash = join(layout.stateDir, "trash", randomUUID());
+  const moved: string[] = [];
+  const missingFolders: string[] = [];
+  try {
+    for (const folder of addon.folders) {
+      const target = join(layout.addonsDir, folder);
+      if (!(await exists(target))) {
+        missingFolders.push(folder);
+        continue;
+      }
+      await mkdir(trash, { recursive: true });
+      await rename(target, join(trash, folder));
+      moved.push(folder);
+    }
+    delete manifest.addons[key];
+    await writeManifest(layout.stateDir, manifest);
+  } catch (err) {
+    for (const folder of moved.reverse()) {
+      await rename(join(trash, folder), join(layout.addonsDir, folder)).catch(() => {});
+    }
+    throw err;
+  } finally {
+    await rm(trash, { recursive: true, force: true });
+  }
+  return { key, addon, removedFolders: moved, missingFolders };
 }

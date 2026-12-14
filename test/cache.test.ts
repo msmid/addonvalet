@@ -84,6 +84,27 @@ describe("createJsonCache", () => {
     await expect(cache().get("k", URL_, { fetch: s.fetch })).rejects.toThrow();
   });
 
+  test("revalidates with the ETag and keeps the copy's max-age when a 304 omits it", async () => {
+    let body = JSON.stringify({ v: 1 });
+    const seen: Array<string | null> = [];
+    const fetchImpl = (async (_url: string, init?: RequestInit) => {
+      const inm = new Headers(init?.headers).get("if-none-match");
+      seen.push(inm);
+      if (inm === '"e1"' && body === JSON.stringify({ v: 1 })) return new Response(null, { status: 304 });
+      const etag = body === JSON.stringify({ v: 1 }) ? '"e1"' : '"e2"';
+      return new Response(body, { headers: { etag, "cache-control": "max-age=60" } });
+    }) as unknown as typeof fetch;
+
+    await cache().get("k", URL_, { fetch: fetchImpl });
+    clock += 61_000;
+    expect(await cache().get("k", URL_, { fetch: fetchImpl })).toMatchObject({ value: { v: 1 }, hit: "revalidated" });
+    expect(seen).toEqual([null, '"e1"']);
+
+    body = JSON.stringify({ v: 2 });
+    clock += 61_000; // only 60 s fresh after the 304, not the 1 h default
+    expect(await cache().get("k", URL_, { fetch: fetchImpl })).toMatchObject({ value: { v: 2 }, hit: "network" });
+  });
+
   test("refresh downloads even when the copy is fresh", async () => {
     const s = server({ v: 1 });
     await cache().get("k", URL_, { fetch: s.fetch });

@@ -1,7 +1,7 @@
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Flavor } from "./flavor.ts";
-import type { SourceId } from "../sources/source.ts";
+import type { Channel, SourceId } from "../sources/source.ts";
 
 export interface InstalledAddon {
   source: SourceId;
@@ -11,6 +11,8 @@ export interface InstalledAddon {
   title?: string;
   version: string;
   flavor: Flavor;
+  /** Release channel it was installed from; `update` stays on it. Absent means stable. */
+  channel?: Channel;
   /** Addon folders under `AddOns` this addon owns. */
   folders: string[];
   /** Package file name, for display and debugging. */
@@ -26,6 +28,15 @@ export interface Manifest {
 
 export function addonKey(source: SourceId, ref: string): string {
   return `${source}:${ref.toLowerCase()}`;
+}
+
+/**
+ * True for a single folder name with no path parts. Folder names in the
+ * manifest are deleted with `rm -r`, so a hand-edited manifest must not be
+ * able to point outside `AddOns`.
+ */
+export function isPlainFolderName(name: string): boolean {
+  return name !== "" && name !== "." && name !== ".." && !/[\\/\0]/.test(name) && !/^[a-zA-Z]:/.test(name);
 }
 
 function manifestPath(stateDir: string): string {

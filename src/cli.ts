@@ -1,12 +1,21 @@
 #!/usr/bin/env bun
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { displayRef, installAddon, type InstallResult } from "./core/addons.ts";
+import {
+  displayRef,
+  findInstalled,
+  installAddon,
+  type InstallResult,
+  type RemoveResult,
+  removeAddon,
+  type UpdateOutcome,
+  updateAddons,
+} from "./core/addons.ts";
 import { createJsonCache, defaultCacheDir } from "./core/cache.ts";
 import { FLAVORS, type Flavor, isFlavor } from "./core/flavor.ts";
 import { defaultStateDir, type InstallLayout } from "./core/install.ts";
 import { LocationError, resolveLocation } from "./core/location.ts";
-import { readManifest } from "./core/manifest.ts";
+import { type Manifest, readManifest } from "./core/manifest.ts";
 import { createGitHubSource } from "./sources/github.ts";
 import { routeInput } from "./sources/route.ts";
 import { CHANNEL, type Source, type VerifiedBy } from "./sources/source.ts";
@@ -17,7 +26,12 @@ const USAGE = `wpm: World of Warcraft addon manager (prototype)
 
 Usage:
   wpm install <addon>... [options]   Install or update addons
+  wpm update [<addon>...] [options]  Update installed addons (all when none named)
+  wpm remove <addon>... [options]    Delete installed addons and forget them
   wpm list [options]                 List addons wpm installed
+
+For update and remove, an addon can also be named by its repo name or title
+as shown by list (e.g. BigWigs, Bartender4, elvui).
 
 Addons:
   owner/repo, https://github.com/owner/repo   GitHub releases
@@ -30,8 +44,9 @@ Options:
                       Optional when the install has a single game folder
   --addons-dir <dir>  Use this Interface/AddOns folder instead of the one in
                       --wow-dir (or WPM_ADDONS_DIR); flavor guessed from the path
-  --pre               Allow prereleases
+  --pre               Allow prereleases (update: switch named addons to prereleases)
   --force             Reinstall even if already at the latest version
+  --check             update: only show which addons have a newer version
   --refresh           Download source catalogs again instead of using cached copies
   --json              Print machine-readable JSON
 
@@ -74,9 +89,17 @@ const VERIFIED_TEXT: Record<VerifiedBy, string> = {
   none: "not checked",
 };
 
+function nameOf(r: { source: InstallResult["source"]; ref: string; title?: string }): string {
+  const name = displayRef(r.source, r.ref);
+  return r.title && r.title !== r.ref ? `${name} (${r.title})` : name;
+}
+
 function describe(r: InstallResult): string {
-  const name = displayRef(r.source, r.ref) + (r.status !== "up-to-date" && r.title ? ` (${r.title})` : "");
-  if (r.status === "up-to-date") return `${name} ${r.version} is up to date`;
+  if (r.status === "up-to-date") return `${nameOf(r)} ${r.version} is up to date`;
+  if (r.status === "update-available") {
+    return [`${nameOf(r)} ${r.previousVersion} -> ${r.version} available`, ...r.warnings.map((w) => `  warning: ${w}`)].join("\n");
+  }
+  const name = nameOf(r);
   const head =
     r.status === "installed"
       ? `installed ${name} ${r.version}`
@@ -90,6 +113,51 @@ function describe(r: InstallResult): string {
   return lines.join("\n");
 }
 
+function describeRemove(r: RemoveResult): string {
+  const lines = [`removed ${nameOf(r.addon)} ${r.addon.version} (${r.removedFolders.length} folder(s))`];
+  if (r.missingFolders.length) lines.push(`  already gone: ${r.missingFolders.join(", ")}`);
+  return lines.join("\n");
+}
+
+interface CliValues {
+  refresh?: boolean;
+}
+
+/** All sources, sharing one cache. Prefixed sources first: GitHub also claims bare owner/repo. */
+function makeSources(values: CliValues): Source[] {
+  const cache = createJsonCache({ dir: process.env.WPM_CACHE_DIR || defaultCacheDir(), refresh: values.refresh });
+  return [
+    createTukuiSource(),
+    createWowiSource({ cache }),
+    createGitHubSource({ token: process.env.GITHUB_TOKEN, cache }),
+  ];
+}
+
+/** Map each name the user typed to exactly one installed addon, or explain why not. */
+function resolveNames(
+  manifest: Manifest,
+  names: readonly string[],
+  sources: readonly Source[],
+): { keys: string[]; errors: Array<{ input: string; error: string }> } {
+  const keys: string[] = [];
+  const errors: Array<{ input: string; error: string }> = [];
+  for (const input of names) {
+    const found = findInstalled(manifest, input, sources);
+    if (found.length === 1) {
+      if (!keys.includes(found[0]!)) keys.push(found[0]!);
+    } else if (found.length === 0) {
+      errors.push({ input, error: "not installed by wpm here (see wpm list)" });
+    } else {
+      const options = found.map((k) => {
+        const a = manifest.addons[k]!;
+        return displayRef(a.source, a.ref);
+      });
+      errors.push({ input, error: `matches several addons: ${options.join(", ")}; use one of those names` });
+    }
+  }
+  return { keys, errors };
+}
+
 async function main(argv: string[]): Promise<number> {
   const { values, positionals } = parseArgs({
     args: argv,
@@ -100,6 +168,7 @@ async function main(argv: string[]): Promise<number> {
       flavor: { type: "string" },
       pre: { type: "boolean", default: false },
       force: { type: "boolean", default: false },
+      check: { type: "boolean", default: false },
       refresh: { type: "boolean", default: false },
       json: { type: "boolean", default: false },
       help: { type: "boolean", short: "h", default: false },
@@ -110,19 +179,18 @@ async function main(argv: string[]): Promise<number> {
     process.stdout.write(USAGE);
     return command || values.help ? 0 : 2;
   }
+  const print = (text: string) => {
+    if (!values.json) console.log(text);
+  };
+  const printError = (input: string, error: string) => {
+    if (!values.json) console.error(`error: ${input}: ${error}`);
+  };
 
   switch (command) {
     case "install": {
       if (args.length === 0) throw new UsageError("install needs at least one <addon>");
       const { layout, flavor } = await locate(values);
-      // Prefixed sources first: GitHub also claims bare owner/repo.
-      const sources: Source[] = [
-        createTukuiSource(),
-        createWowiSource({
-          cache: createJsonCache({ dir: process.env.WPM_CACHE_DIR || defaultCacheDir(), refresh: values.refresh }),
-        }),
-        createGitHubSource({ token: process.env.GITHUB_TOKEN }),
-      ];
+      const sources = makeSources(values);
       const results: Array<InstallResult | { status: "error"; input: string; error: string }> = [];
       for (const input of args) {
         try {
@@ -133,16 +201,81 @@ async function main(argv: string[]): Promise<number> {
             force: values.force,
           });
           results.push(r);
-          if (!values.json) console.log(describe(r));
+          print(describe(r));
         } catch (err) {
           const error = err instanceof Error ? err.message : String(err);
           results.push({ status: "error", input, error });
-          if (!values.json) console.error(`error: ${input}: ${error}`);
+          printError(input, error);
         }
       }
       if (values.json) console.log(JSON.stringify({ flavor, addonsDir: layout.addonsDir, results }, null, 2));
       return results.some((r) => r.status === "error") ? 1 : 0;
     }
+
+    case "update": {
+      const { layout, flavor } = await locate(values);
+      const sources = makeSources(values);
+      const manifest = await readManifest(layout.stateDir);
+      const named = args.length > 0 ? resolveNames(manifest, args, sources) : undefined;
+      for (const e of named?.errors ?? []) printError(e.input, e.error);
+      if (named && named.keys.length === 0) {
+        if (values.json) console.log(JSON.stringify({ flavor, addonsDir: layout.addonsDir, results: [], errors: named.errors }, null, 2));
+        return 1;
+      }
+      if (!named && Object.keys(manifest.addons).length === 0) {
+        print("no addons installed by wpm");
+        if (values.json) console.log(JSON.stringify({ flavor, addonsDir: layout.addonsDir, results: [] }, null, 2));
+        return 0;
+      }
+      const results = await updateAddons(
+        layout,
+        sources,
+        {
+          flavor,
+          keys: named?.keys,
+          checkOnly: values.check,
+          force: values.force,
+          channel: values.pre ? CHANNEL.PRERELEASE : undefined,
+        },
+        (o: UpdateOutcome) => {
+          if (o.status === "error") printError(displayRef(o.source, o.ref), o.error);
+          else print(describe(o));
+        },
+      );
+      const count = (status: UpdateOutcome["status"]) => results.filter((r) => r.status === status).length;
+      const parts = values.check
+        ? [`${count("update-available")} update(s) available`, `${count("up-to-date")} up to date`]
+        : [`${count("updated")} updated`, `${count("up-to-date")} up to date`];
+      if (count("error")) parts.push(`${count("error")} failed`);
+      print(parts.join(", "));
+      if (values.json) {
+        console.log(JSON.stringify({ flavor, addonsDir: layout.addonsDir, results, errors: named?.errors ?? [] }, null, 2));
+      }
+      return count("error") || named?.errors.length ? 1 : 0;
+    }
+
+    case "remove": {
+      if (args.length === 0) throw new UsageError("remove needs at least one <addon>");
+      const { layout } = await locate(values);
+      const manifest = await readManifest(layout.stateDir);
+      const { keys, errors } = resolveNames(manifest, args, makeSources(values));
+      for (const e of errors) printError(e.input, e.error);
+      const removed: RemoveResult[] = [];
+      for (const key of keys) {
+        try {
+          const r = await removeAddon(layout, key);
+          removed.push(r);
+          print(describeRemove(r));
+        } catch (err) {
+          const error = err instanceof Error ? err.message : String(err);
+          errors.push({ input: key, error });
+          printError(key, error);
+        }
+      }
+      if (values.json) console.log(JSON.stringify({ addonsDir: layout.addonsDir, removed, errors }, null, 2));
+      return errors.length ? 1 : 0;
+    }
+
     case "list": {
       const { layout } = await locate(values);
       const manifest = await readManifest(layout.stateDir);
@@ -154,10 +287,14 @@ async function main(argv: string[]): Promise<number> {
       } else if (addons.length === 0) {
         console.log("no addons installed by wpm");
       } else {
-        for (const a of addons) console.log(`${a.name}${a.title ? ` (${a.title})` : ""}  ${a.version}  [${a.flavor}]  ${a.folders.length} folder(s)`);
+        for (const a of addons) {
+          const channel = a.channel && a.channel !== CHANNEL.STABLE ? `  (${a.channel})` : "";
+          console.log(`${nameOf(a)}  ${a.version}  [${a.flavor}]  ${a.folders.length} folder(s)${channel}`);
+        }
       }
       return 0;
     }
+
     default:
       throw new UsageError(`unknown command "${command}"`);
   }

@@ -21,6 +21,8 @@ export const CACHE_HIT = {
   FRESH: "fresh",
   /** Read from disk past its max-age, because the download failed. */
   STALE: "stale",
+  /** Past its max-age, but the server confirmed it unchanged (HTTP 304). */
+  REVALIDATED: "revalidated",
 } as const;
 
 export type CacheHit = (typeof CACHE_HIT)[keyof typeof CACHE_HIT];
@@ -43,19 +45,41 @@ export interface JsonCacheOptions {
   staleIfErrorMs?: number;
 }
 
+export interface GetInit {
+  fetch: typeof fetch;
+  headers?: Record<string, string>;
+  /** Override the cache-wide limit for this call; 0 means never fall back to a stale copy. */
+  staleIfErrorMs?: number;
+  /**
+   * Called with any response that is neither 2xx nor 304; should throw a
+   * meaningful error. Default: throw `HTTP <status>`.
+   */
+  onError?: (res: Response) => Promise<never> | never;
+}
+
 export interface JsonCache {
-  /** GET `url` as JSON through the cache stored under `key` (e.g. `wowinterface/filelist`). */
-  get<T>(key: string, url: string, init: { fetch: typeof fetch; headers?: Record<string, string> }): Promise<Cached<T>>;
+  /**
+   * GET `url` as JSON through the copy stored under `key` (e.g. `wowinterface/filelist`).
+   * Past max-age, a copy with an ETag or Last-Modified is revalidated with a conditional request.
+   */
+  get<T>(key: string, url: string, init: GetInit): Promise<Cached<T>>;
+  /**
+   * For content that never changes once published (e.g. a GitHub asset by ID):
+   * return the stored copy, or call `load` once and store its result.
+   */
+  immutable<T>(key: string, load: () => Promise<T>): Promise<T>;
 }
 
 interface Meta {
   url: string;
   fetchedAt: number;
   maxAgeMs: number;
+  etag?: string;
+  lastModified?: string;
 }
 
 const HOUR = 60 * 60 * 1000;
-const KEY = /^[a-z0-9][a-z0-9_-]*(\/[a-z0-9][a-z0-9_-]*)*$/;
+const KEY = /^[a-z0-9][a-z0-9._-]*(\/[a-z0-9][a-z0-9._-]*)*$/;
 
 /** `max-age` in ms from a Cache-Control header, or undefined. `no-store`/`no-cache` count as 0. */
 export function maxAgeFromCacheControl(header: string | null): number | undefined {
@@ -102,42 +126,95 @@ export function createJsonCache(options: JsonCacheOptions): JsonCache {
     }
   }
 
-  return {
-    async get<T>(key: string, url: string, init: { fetch: typeof fetch; headers?: Record<string, string> }) {
-      if (!KEY.test(key)) throw new Error(`invalid cache key: ${key}`);
-      const bodyPath = join(options.dir, `${key}.json`);
-      const metaPath = join(options.dir, `${key}.meta.json`);
+  function paths(key: string): { bodyPath: string; metaPath: string } {
+    if (!KEY.test(key)) throw new Error(`invalid cache key: ${key}`);
+    return { bodyPath: join(options.dir, `${key}.json`), metaPath: join(options.dir, `${key}.meta.json`) };
+  }
 
+  /** Best effort: a cache that can't be written shouldn't fail the command. */
+  async function store(bodyPath: string, metaPath: string | undefined, body: string | undefined, meta?: Meta) {
+    try {
+      await mkdir(dirname(bodyPath), { recursive: true });
+      if (body !== undefined) await writeAtomic(bodyPath, body);
+      if (metaPath && meta) await writeAtomic(metaPath, JSON.stringify(meta));
+    } catch {
+      // ignore
+    }
+  }
+
+  function metaFrom(url: string, res: Response, fetchedAt: number): Meta {
+    return {
+      url,
+      fetchedAt,
+      maxAgeMs: maxAgeFromCacheControl(res.headers.get("cache-control")) ?? defaultMaxAgeMs,
+      etag: res.headers.get("etag") ?? undefined,
+      lastModified: res.headers.get("last-modified") ?? undefined,
+    };
+  }
+
+  return {
+    async get<T>(key: string, url: string, init: GetInit) {
+      const { bodyPath, metaPath } = paths(key);
       const copy = await readCopy<T>(bodyPath, metaPath, url);
       if (copy && !options.refresh && now() - copy.meta.fetchedAt < copy.meta.maxAgeMs) {
         return { value: copy.value, hit: CACHE_HIT.FRESH, fetchedAt: copy.meta.fetchedAt };
       }
 
+      const headers: Record<string, string> = { ...init.headers };
+      if (copy?.meta.etag) headers["If-None-Match"] = copy.meta.etag;
+      else if (copy?.meta.lastModified) headers["If-Modified-Since"] = copy.meta.lastModified;
+
+      let res: Response;
       try {
-        const res = await init.fetch(url, { headers: init.headers });
-        if (!res.ok) throw new Error(`HTTP ${res.status} for ${url}`);
-        const text = await res.text();
-        const value = JSON.parse(text) as T;
-        const fetchedAt = now();
-        const meta: Meta = {
-          url,
-          fetchedAt,
-          maxAgeMs: maxAgeFromCacheControl(res.headers.get("cache-control")) ?? defaultMaxAgeMs,
-        };
-        try {
-          await mkdir(dirname(bodyPath), { recursive: true });
-          await writeAtomic(bodyPath, text);
-          await writeAtomic(metaPath, JSON.stringify(meta));
-        } catch {
-          // A cache that can't be written shouldn't fail the command.
-        }
-        return { value, hit: CACHE_HIT.NETWORK, fetchedAt };
+        res = await init.fetch(url, { headers });
       } catch (err) {
-        if (copy && now() - copy.meta.fetchedAt < staleIfErrorMs) {
+        const limit = init.staleIfErrorMs ?? staleIfErrorMs;
+        if (copy && now() - copy.meta.fetchedAt < limit) {
           return { value: copy.value, hit: CACHE_HIT.STALE, fetchedAt: copy.meta.fetchedAt };
         }
         throw err;
       }
+
+      if (res.status === 304 && copy) {
+        const fetchedAt = now();
+        // A 304 may omit headers; keep what the copy already had.
+        const maxAgeMs = maxAgeFromCacheControl(res.headers.get("cache-control")) ?? copy.meta.maxAgeMs;
+        await store(bodyPath, metaPath, undefined, {
+          url,
+          fetchedAt,
+          maxAgeMs,
+          etag: res.headers.get("etag") ?? copy.meta.etag,
+          lastModified: res.headers.get("last-modified") ?? copy.meta.lastModified,
+        });
+        return { value: copy.value, hit: CACHE_HIT.REVALIDATED, fetchedAt };
+      }
+
+      if (!res.ok) {
+        const limit = init.staleIfErrorMs ?? staleIfErrorMs;
+        if (copy && now() - copy.meta.fetchedAt < limit) {
+          return { value: copy.value, hit: CACHE_HIT.STALE, fetchedAt: copy.meta.fetchedAt };
+        }
+        if (init.onError) await init.onError(res);
+        throw new Error(`HTTP ${res.status} for ${url}`);
+      }
+
+      const text = await res.text();
+      const value = JSON.parse(text) as T;
+      const fetchedAt = now();
+      await store(bodyPath, metaPath, text, metaFrom(url, res, fetchedAt));
+      return { value, hit: CACHE_HIT.NETWORK, fetchedAt };
+    },
+
+    async immutable<T>(key: string, load: () => Promise<T>): Promise<T> {
+      const { bodyPath } = paths(key);
+      try {
+        return JSON.parse(await readFile(bodyPath, "utf8")) as T;
+      } catch {
+        // missing or corrupt: load it
+      }
+      const value = await load();
+      await store(bodyPath, undefined, JSON.stringify(value));
+      return value;
     },
   };
 }
