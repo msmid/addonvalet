@@ -12,7 +12,8 @@
  * Nothing is published; see docs/release.md.
  */
 import { createHash } from "node:crypto";
-import { chmod, copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { chmod, copyFile, exists, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { zipSync } from "fflate";
@@ -62,13 +63,52 @@ interface Shared {
   repository?: unknown;
 }
 
+/**
+ * A compiled Bun binary by default reads `.env` and `bunfig.toml` from the folder it is run in.
+ * wam runs from any folder, so that would let a stray `.env` set `GITHUB_TOKEN` or `WAM_ADDONS_DIR`,
+ * and a `bunfig.toml` `preload` run arbitrary code (checked with Bun 1.4.2). Turn every autoload off,
+ * including the ones that are off by default today.
+ */
+const COMPILE_FLAGS = [
+  "--no-compile-autoload-dotenv",
+  "--no-compile-autoload-bunfig",
+  "--no-compile-autoload-tsconfig",
+  "--no-compile-autoload-package-json",
+];
+
+function isHost(t: Target): boolean {
+  return t.os === process.platform && t.cpu === process.arch;
+}
+
+/** Run the binary in a folder holding a `.env` and a `bunfig.toml`; throw if either takes effect. */
+export async function checkIgnoresWorkingFolder(bin: string): Promise<void> {
+  const dir = await mkdtemp(join(tmpdir(), "wam-autoload-"));
+  try {
+    const marker = join(dir, "preload-ran");
+    await writeFile(join(dir, ".env"), `WAM_CACHE_DIR=${join(dir, "from-dotenv")}\n`);
+    await writeFile(join(dir, "bunfig.toml"), `preload = ["./preload.ts"]\n`);
+    await writeFile(join(dir, "preload.ts"), `require("node:fs").writeFileSync(${JSON.stringify(marker)}, "");\n`);
+    const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith("WAM_")));
+    const proc = Bun.spawn([bin, "where", "--json"], { cwd: dir, env, stdout: "pipe", stderr: "pipe" });
+    const out = await new Response(proc.stdout).text();
+    await proc.exited; // exits 1 when no WoW install is found; only the output matters here
+    const { cacheDir } = JSON.parse(out) as { cacheDir: string };
+    if (cacheDir.includes("from-dotenv")) throw new Error(`${bin} loaded .env from the working folder`);
+    if (await exists(marker)) throw new Error(`${bin} ran a bunfig.toml preload from the working folder`);
+    console.log("checked: ignores .env and bunfig.toml in the working folder");
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
 async function buildPlatform(t: Target, { version, repository }: Shared): Promise<string> {
   const dir = join(DIST, "npm", `wam-${platformId(t)}`);
   const bin = join(dir, "bin", exeName(t));
   await mkdir(join(dir, "bin"), { recursive: true });
   console.log(`compiling ${t.bun}`);
-  await run([process.execPath, "build", "--compile", "--minify", `--target=${t.bun}`, "src/cli.ts", "--outfile", bin]);
+  await run([process.execPath, "build", "--compile", ...COMPILE_FLAGS, "--minify", `--target=${t.bun}`, "src/cli.ts", "--outfile", bin]);
   if (t.os !== "win32") await chmod(bin, 0o755);
+  if (isHost(t)) await checkIgnoresWorkingFolder(bin);
 
   await copyFile(join(ROOT, "LICENSE"), join(dir, "LICENSE"));
   await writeJson(join(dir, "package.json"), {

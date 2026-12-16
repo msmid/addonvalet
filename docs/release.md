@@ -19,6 +19,8 @@ The npm packages are scoped because the unscoped name `wam` is taken by an unrel
 
 Platforms: `darwin-arm64`, `darwin-x64`, `linux-x64`, `linux-arm64`, `win32-x64`, `win32-arm64`. The scope and platform list are set in `scripts/build.ts`. Why this layout: [ADR-0004](adr/0004-npm-binaries-as-optional-dependencies.md).
 
+The binaries are compiled with Bun's `.env`, `bunfig.toml`, `tsconfig.json` and `package.json` autoloading turned off: by default a compiled Bun binary reads `.env` and `bunfig.toml` from the folder it runs in, and a `bunfig.toml` `preload` runs code. The build runs the host binary in a folder holding both files and fails if either takes effect.
+
 Try a build without publishing:
 
 ```sh

@@ -185,6 +185,8 @@ Flavors as used by wam:
 | `WAM_CACHE_DIR` | Where catalogs are cached. Default: the system cache folder (see [Cache](#cache)). |
 | `GITHUB_TOKEN` | A GitHub personal access token. Without one GitHub allows 60 API requests an hour; with one, 5000. A first install uses three; checking an installed addon for updates uses one (see [Cache](#cache)). The token is sent only to `api.github.com`. |
 
+wam reads only the environment it is started with: it doesn't load `.env` or `bunfig.toml` files from the current folder (running from source with `bun run` does load `.env`).
+
 A flag always wins over an environment variable. With `WAM_WOW_DIR` set, passing `--addons-dir` uses that folder; it isn't an error.
 
 ## Examples
