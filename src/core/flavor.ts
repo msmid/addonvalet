@@ -50,7 +50,9 @@ export function toPackagerFlavor(flavor: Flavor): string {
  * Flavored TOC suffixes a client checks, most specific first, before falling
  * back to the generic `<Folder>.toc`. Both `_Suffix` and `-Suffix` separators
  * are accepted by the client.
- * TODO: verify titan and forever against a live client.
+ * Forever runs on the modern client: `_Camelot` is its own suffix and it also
+ * reads `_Mainline`, never `_Classic` (BigWigsMods/packager, checked 2026-12-16).
+ * TODO: verify titan against a live client.
  */
 const TOC_SUFFIXES: Record<Flavor, readonly string[]> = {
   retail: ["Mainline"],
@@ -60,7 +62,7 @@ const TOC_SUFFIXES: Record<Flavor, readonly string[]> = {
   cata: ["Cata", "Classic"],
   mists: ["Mists", "Classic"],
   titan: ["Wrath", "WOTLKC", "Classic"],
-  forever: ["Vanilla", "Classic"],
+  forever: ["Camelot", "Mainline"],
 };
 
 export function tocSuffixes(flavor: Flavor): readonly string[] {
@@ -117,6 +119,7 @@ export const GAME_FOLDER: Partial<Record<Flavor, string>> = {
   classic: "_classic_era_",
   bcc: "_anniversary_",
   mists: "_classic_",
+  forever: "_forever_",
 };
 
 export function flavorFromGameFolder(folder: string): Flavor | undefined {

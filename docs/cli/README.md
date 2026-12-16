@@ -244,7 +244,7 @@ Flavors as used by addonvalet:
 | `cata` | Cataclysm Classic |
 | `mists` | Mists of Pandaria Classic |
 | `titan` | Wrath "Titan-Reforged" (China) |
-| `forever` | As named in addon `release.json` files; no known game folder |
+| `forever` | WoW Forever (`_forever_`; runs on the modern client, addons ship `_Camelot` or `_Mainline` TOC files) |
 
 ## Environment variables
 

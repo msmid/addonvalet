@@ -43,6 +43,12 @@ describe("selectTocFile", () => {
     expect(selectTocFile("Foo", files, "mists")).toBe("Foo-Classic.toc");
   });
 
+  test("forever reads _Camelot, then _Mainline, never _Classic", () => {
+    expect(selectTocFile("Foo", [...files, "Foo_Camelot.toc"], "forever")).toBe("Foo_Camelot.toc");
+    expect(selectTocFile("Foo", files, "forever")).toBe("Foo_Mainline.toc");
+    expect(selectTocFile("Foo", ["Foo.toc", "Foo_Classic.toc"], "forever")).toBe("Foo.toc");
+  });
+
   test("falls back to the generic TOC, case-insensitively", () => {
     expect(selectTocFile("FOO", ["foo.toc"], "retail")).toBe("foo.toc");
   });
@@ -58,6 +64,7 @@ describe("flavorFromPath", () => {
     expect(flavorFromPath("/Applications/World of Warcraft/_classic_era_/Interface/AddOns/")).toBe("classic");
     expect(flavorFromPath("/wow/_classic_/Interface/AddOns")).toBe("mists");
     expect(flavorFromPath("/wow/_anniversary_/Interface/AddOns")).toBe("bcc");
+    expect(flavorFromPath("X:\\GAMES\\World of Warcraft\\_forever_\\Interface\\AddOns")).toBe("forever");
     expect(flavorFromPath("/home/me/addons-copy")).toBeUndefined();
   });
 });

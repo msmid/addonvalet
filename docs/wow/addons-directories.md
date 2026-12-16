@@ -1,6 +1,6 @@
 # WoW addon directories
 
-Where World of Warcraft keeps addons for each flavor, and what addonvalet assumes about it. Written from general knowledge of the client on 2026-12-14, not checked against every install. The titan and forever entries are unknown.
+Where World of Warcraft keeps addons for each flavor, and what addonvalet assumes about it. Written from general knowledge of the client on 2026-12-14, not checked against every install. The titan entries are unknown. The forever entries were checked on a Windows install on 2026-12-16.
 
 ## Layout
 
@@ -34,6 +34,9 @@ World of Warcraft/                    WoW folder (--wow-dir)
 ├── _anniversary_/                    bcc (Anniversary realms)
 │   └── Interface/AddOns/
 │
+├── _forever_/                        forever (WoW Forever)
+│   └── Interface/AddOns/
+│
 ├── _ptr_/  _xptr_/  _beta_/          retail test clients, if installed
 ├── _classic_ptr_/  _classic_beta_/   progression Classic test clients
 └── _classic_era_ptr_/                Classic Era test client
@@ -49,7 +52,7 @@ World of Warcraft/                    WoW folder (--wow-dir)
 | `bcc` | `_anniversary_` | `_anniversary_/Interface/AddOns` | Fairly sure |
 | `wrath`, `cata` | formerly `_classic_` | none today | Replaced by Mists in `_classic_` |
 | `titan` | unknown | unknown | China-only client |
-| `forever` | unknown | unknown | Appears in addon `release.json` files only |
+| `forever` | `_forever_` | `_forever_/Interface/AddOns` | Sure: seen on a Windows install. Modern client: addons ship `_Camelot` or `_Mainline` TOC files |
 
 addonvalet's mapping lives in `GAME_FOLDER` in `src/core/flavor.ts`. Flavors without an entry can only be targeted with `--addons-dir`.
 
