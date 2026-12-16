@@ -1,4 +1,4 @@
-/** Game client variants wpm knows about. */
+/** Game client variants wam knows about. */
 export const FLAVORS = [
   "retail",
   "classic",

@@ -118,7 +118,7 @@ describe("installAddon end to end", () => {
   let root: string;
   let layout: InstallLayout;
   beforeEach(async () => {
-    root = await mkdtemp(join(tmpdir(), "wpm-install-"));
+    root = await mkdtemp(join(tmpdir(), "wam-install-"));
     const addonsDir = join(root, "_retail_", "Interface", "AddOns");
     layout = { addonsDir, stateDir: defaultStateDir(addonsDir) };
   });

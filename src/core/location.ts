@@ -61,7 +61,7 @@ export async function resolveLocation(input: LocationInput): Promise<Location> {
   if (wowDirInput === undefined) {
     const installs = await (input.detect ?? detectInstalls)();
     if (installs.length === 0) {
-      throw new LocationError("couldn't find World of Warcraft; pass --wow-dir <dir> or set WPM_WOW_DIR");
+      throw new LocationError("couldn't find World of Warcraft; pass --wow-dir <dir> or set WAM_WOW_DIR");
     }
     if (installs.length > 1) {
       throw new LocationError(

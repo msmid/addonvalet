@@ -18,7 +18,7 @@ import {
  */
 const API = "https://api.mmoui.com/v3/game/WOW";
 
-/** `filedetails/{id}.json` entry; the subset wpm uses. */
+/** `filedetails/{id}.json` entry; the subset wam uses. */
 interface WowiDetails {
   UID: string;
   UIName: string;
@@ -31,7 +31,7 @@ interface WowiDetails {
   UIDate: number;
 }
 
-/** `filelist.json` entry; the subset wpm uses. Details lack game versions, so they come from here. */
+/** `filelist.json` entry; the subset wam uses. Details lack game versions, so they come from here. */
 interface WowiListEntry {
   UID: string;
   UIFileInfoURL: string;
@@ -88,7 +88,7 @@ export function parseWowiRef(input: string): string {
 export function createWowiSource(options: WowiSourceOptions = {}): Source<WowiPackage> {
   const doFetch = options.fetch ?? fetch;
   const now = options.now ?? Date.now;
-  const headers = { "User-Agent": "wpm" };
+  const headers = { "User-Agent": "wam" };
 
   async function getJson<T>(path: string, what: string): Promise<T> {
     const res = await doFetch(`${API}/${path}`, { headers });
@@ -146,7 +146,7 @@ export function createWowiSource(options: WowiSourceOptions = {}): Source<WowiPa
       }
       const versions = (entry?.UICompatibility ?? []).map((c) => c.version);
       if (versions.length === 0) {
-        warnings.push(`WoWInterface lists no game versions for ${details.UIName}; wpm can't confirm it supports ${flavor}`);
+        warnings.push(`WoWInterface lists no game versions for ${details.UIName}; wam can't confirm it supports ${flavor}`);
       } else {
         const flavors = flavorsFromGameVersions(versions);
         if (!flavors.includes(flavor)) {

@@ -1,29 +1,38 @@
-# Using the wpm CLI
+# Using the wam CLI
 
-`wpm` installs and updates World of Warcraft addons from GitHub releases, WoWInterface and Tukui (ElvUI and Tukui). It is a prototype with five commands: `install`, `update`, `remove`, `list` and `where`.
+`wam` installs and updates World of Warcraft addons from GitHub releases, WoWInterface and Tukui (ElvUI and Tukui). It is a prototype with five commands: `install`, `update`, `remove`, `list` and `where`.
 
-## Running it
+## Installing and running
 
-There is no published package yet. Run it from the repository with Bun:
+Once released, install from npm (this installs a self-contained binary for your platform; Node.js only runs a small launcher):
+
+```sh
+npm install -g @msmid/wam
+wam --version
+```
+
+Or download the archive for your platform from the project's GitHub Releases and put `wam` (`wam.exe` on Windows) on your `PATH`. See [Building and releasing](../release.md) for the state of releases and code signing.
+
+From the repository, run it with Bun:
 
 ```sh
 bun install                 # once, to fetch dependencies
-bun run src/cli.ts --help
+bun run src/cli.ts --help   # or: bun run wam --help
 ```
 
-`bun run wpm <args>` is a shorthand for the same thing. The examples below write `wpm` for brevity.
+The examples below write `wam`.
 
 ## Choosing where addons go
 
-Every command acts on one flavor's `Interface/AddOns` folder. wpm finds it in this order:
+Every command acts on one flavor's `Interface/AddOns` folder. wam finds it in this order:
 
 1. `--addons-dir` or `--wow-dir`, if given;
-2. `WPM_ADDONS_DIR` or `WPM_WOW_DIR`, if set;
+2. `WAM_ADDONS_DIR` or `WAM_WOW_DIR`, if set;
 3. otherwise, the WoW install it finds on this machine.
 
-Run `wpm where` to see what it found and which folder it will use.
+Run `wam where` to see what it found and which folder it will use.
 
-**Found automatically (normal use).** With no folder option, wpm looks for World of Warcraft:
+**Found automatically (normal use).** With no folder option, wam looks for World of Warcraft:
 
 | OS | Where it looks |
 |---|---|
@@ -31,33 +40,33 @@ Run `wpm where` to see what it found and which folder it will use.
 | Windows | the install path the Battle.net launcher records in the registry, then `World of Warcraft` under Program Files (x86) and Program Files |
 | Linux | `World of Warcraft` under `drive_c/Program Files (x86)` or `drive_c/Program Files` of: `$WINEPREFIX` (default `~/.wine`), every Lutris prefix in `~/Games/`, Steam Proton prefixes, and Bottles bottles (native and Flatpak) |
 
-A folder counts as an install when it contains at least one known game folder (`_retail_`, `_classic_era_`, `_classic_`, `_anniversary_`). If wpm finds several installs, it lists them and asks for `--wow-dir`.
+A folder counts as an install when it contains at least one known game folder (`_retail_`, `_classic_era_`, `_classic_`, `_anniversary_`). If wam finds several installs, it lists them and asks for `--wow-dir`.
 
 ```sh
-wpm install BigWigsMods/BigWigs        # uses the install wpm found, if it has a single game folder
-wpm install BigWigsMods/BigWigs --flavor classic
+wam install BigWigsMods/BigWigs        # uses the install wam found, if it has a single game folder
+wam install BigWigsMods/BigWigs --flavor classic
 ```
 
-**The WoW folder and a flavor.** Point `--wow-dir` at the World of Warcraft install folder when it's somewhere else; wpm picks the game folder for the flavor and uses its `Interface/AddOns`:
+**The WoW folder and a flavor.** Point `--wow-dir` at the World of Warcraft install folder when it's somewhere else; wam picks the game folder for the flavor and uses its `Interface/AddOns`:
 
 ```sh
-wpm install BigWigsMods/BigWigs --wow-dir "/Applications/World of Warcraft" --flavor retail
+wam install BigWigsMods/BigWigs --wow-dir "/Applications/World of Warcraft" --flavor retail
 # installs into /Applications/World of Warcraft/_retail_/Interface/AddOns
 ```
 
-`--flavor` can be left out when the WoW folder contains only one game folder. With several, wpm lists them and asks for `--flavor`. A flavor whose game folder isn't there is refused (wpm never creates a game folder).
+`--flavor` can be left out when the WoW folder contains only one game folder. With several, wam lists them and asks for `--flavor`. A flavor whose game folder isn't there is refused (wam never creates a game folder).
 
 **An AddOns folder directly (override).** `--addons-dir` uses the folder exactly as given. Use it for a test copy, for test clients such as `_ptr_`, or for flavors without a known game folder. The flavor is guessed from a game folder name in the path (`_retail_`, `_classic_era_`, `_classic_`, `_anniversary_`); otherwise pass `--flavor`:
 
 ```sh
-wpm install BigWigsMods/BigWigs --addons-dir ~/wow-test/AddOns --flavor retail
+wam install BigWigsMods/BigWigs --addons-dir ~/wow-test/AddOns --flavor retail
 ```
 
 Pass one of `--wow-dir` and `--addons-dir`, not both. See [WoW addon directories](../wow/addons-directories.md) for which game folder belongs to which flavor.
 
 ## Commands
 
-### `wpm install <addon>...`
+### `wam install <addon>...`
 
 Installs each addon, or updates it if a newer release exists. An addon already at the latest version is left alone. One command can mix sources.
 
@@ -69,9 +78,9 @@ Installs each addon, or updates it if a newer release exists. An addon already a
 | WoWInterface | `wowinterface:11190`, `wowi:11190`, `https://www.wowinterface.com/downloads/info11190-Bartender4.html` |
 | Tukui | `tukui:elvui`, `tukui:tukui`, `https://tukui.org/elvui` |
 
-A bare name such as `elvui` is refused, because it doesn't say which source to use. WoWInterface addons are named by the number in their page URL (`info11190-...` is `wowi:11190`). `wpm list` prints each addon in the form `install` accepts.
+A bare name such as `elvui` is refused, because it doesn't say which source to use. WoWInterface addons are named by the number in their page URL (`info11190-...` is `wowi:11190`). `wam list` prints each addon in the form `install` accepts.
 
-For each addon wpm:
+For each addon wam:
 
 1. finds the newest release and the package for the flavor (see the sources below);
 2. downloads it and checks it as well as the source allows;
@@ -82,13 +91,13 @@ For each addon wpm:
 An install is refused if:
 
 - the source has no package for the flavor (the error lists the flavors it offers);
-- the package would overwrite folders that belong to another addon wpm installed;
+- the package would overwrite folders that belong to another addon wam installed;
 - the source lists the folders a package should contain and the package holds different ones.
 
 #### GitHub
 
-- wpm takes the newest release, skipping drafts, and prereleases unless `--pre` is given.
-- It reads the release's `release.json`, written by the author's packager, to find the package built for the flavor, preferring one that bundles its libraries. A release without `release.json` is refused, because wpm can't tell which file to install.
+- wam takes the newest release, skipping drafts, and prereleases unless `--pre` is given.
+- It reads the release's `release.json`, written by the author's packager, to find the package built for the flavor, preferring one that bundles its libraries. A release without `release.json` is refused, because wam can't tell which file to install.
 - The download is checked against GitHub's SHA-256 digest, or only its size for old assets without a digest.
 - Set `GITHUB_TOKEN` when installing many addons; see below.
 
@@ -96,64 +105,65 @@ An install is refused if:
 
 - Each addon has one current file. WoWInterface has no prerelease channel; `--pre` has no effect.
 - The download is checked against the MD5 WoWInterface publishes.
-- wpm checks the flavor against the game versions the author marked. About half of WoWInterface's entries mark none; those install with a warning saying support can't be confirmed.
-- WoWInterface keeps abandoned entries listed. wpm warns when an addon hasn't been updated there for over a year. Many addons moved to GitHub; for example, Questie on WoWInterface is a 2021 version, while the maintained one is `Questie/Questie` on GitHub.
-- wpm reads game versions from WoWInterface's catalog (about 6 MB). It is cached for an hour (see [Cache](#cache)), so an addon uploaded in the last hour may install with the "lists no game versions" warning; `--refresh` avoids that.
+- wam checks the flavor against the game versions the author marked. About half of WoWInterface's entries mark none; those install with a warning saying support can't be confirmed.
+- WoWInterface keeps abandoned entries listed. wam warns when an addon hasn't been updated there for over a year. Many addons moved to GitHub; for example, Questie on WoWInterface is a 2021 version, while the maintained one is `Questie/Questie` on GitHub.
+- wam reads game versions from WoWInterface's catalog (about 6 MB). It is cached for an hour (see [Cache](#cache)), so an addon uploaded in the last hour may install with the "lists no game versions" warning; `--refresh` avoids that.
 
 #### Tukui
 
 - Tukui's API lists only ElvUI (`tukui:elvui`) and Tukui (`tukui:tukui`). ElvUI publishes no GitHub releases, so this is the way to install it.
-- Each addon has one current version and one ZIP for all flavors. wpm checks that the flavor appears in the game versions Tukui lists for it; `--pre` has no effect.
-- Tukui gives no checksum. wpm compares the download against the `ETag` header, which Tukui sets to the file's MD5 (observed, not documented), and refuses the package unless it holds exactly the folders Tukui lists.
-- Download links expire within minutes. wpm fetches a fresh one on every install, so this only shows up as an error if a download stalls; run the command again.
+- Each addon has one current version and one ZIP for all flavors. wam checks that the flavor appears in the game versions Tukui lists for it; `--pre` has no effect.
+- Tukui gives no checksum. wam compares the download against the `ETag` header, which Tukui sets to the file's MD5 (observed, not documented), and refuses the package unless it holds exactly the folders Tukui lists.
+- Download links expire within minutes. wam fetches a fresh one on every install, so this only shows up as an error if a download stalls; run the command again.
 
-A folder of the same name that wpm didn't install is overwritten, and the output names it. Back up `AddOns` before the first run against a real install.
+A folder of the same name that wam didn't install is overwritten, and the output names it. Back up `AddOns` before the first run against a real install.
 
-### `wpm update [<addon>...]`
+### `wam update [<addon>...]`
 
-Checks every addon wpm installed in the chosen AddOns folder, or only the named ones, and updates those with a newer version. Each addon is updated from the source it was installed from. A failure is reported and the other addons still update.
+Checks every addon wam installed in the chosen AddOns folder, or only the named ones, and updates those with a newer version. Each addon is updated from the source it was installed from. A failure is reported and the other addons still update.
 
 - `--check` only lists which addons have a newer version; nothing is downloaded or changed.
-- An addon installed with `--pre` keeps following prereleases. `wpm update <addon> --pre` switches named addons to prereleases.
+- An addon installed with `--pre` keeps following prereleases. `wam update <addon> --pre` switches named addons to prereleases.
 - `--force` reinstalls even addons that are up to date.
 
 Addons are named as `list` prints them (`BigWigsMods/BigWigs`, `tukui:elvui`, `wowinterface:11190`), or, case-insensitively, by GitHub repo name (`bigwigs`) or title (`bartender4`, `"Titan Panel"`). A name matching several addons is refused with the list of matches.
 
-### `wpm remove <addon>...`
+### `wam remove <addon>...`
 
-Deletes the named addons' folders from `AddOns` and removes them from the manifest. Names work as for `update`. Only folders wpm recorded for the addon are deleted; addons it didn't install can't be removed with it. Settings in `WTF/.../SavedVariables` are kept, so reinstalling restores them.
+Deletes the named addons' folders from `AddOns` and removes them from the manifest. Names work as for `update`. Only folders wam recorded for the addon are deleted; addons it didn't install can't be removed with it. Settings in `WTF/.../SavedVariables` are kept, so reinstalling restores them.
 
-### `wpm where`
+### `wam where`
 
-Shows the WoW installs wpm found (or was given), how it found each, the products and builds the launcher recorded in `.build.info`, each game folder with its `AddOns` path, the folder other commands will use, and the cache folder. It changes nothing. It exits with 1 when commands couldn't pick a folder, and says why:
+Shows the WoW installs wam found (or was given), how it found each, the products and builds the launcher recorded in `.build.info`, each game folder with its `AddOns` path, the folder other commands will use, and the cache folder. It changes nothing. It exits with 1 when commands couldn't pick a folder, and says why:
 
 ```
 WoW folder:   /Applications/World of Warcraft  (default location)
 Products:     wow 10.0.2.47631
 Game folder:  _retail_ (retail)  /Applications/World of Warcraft/_retail_/Interface/AddOns
 Using:        /Applications/World of Warcraft/_retail_/Interface/AddOns (retail)
-Cache:        /Users/me/Library/Caches/wpm
+Cache:        /Users/me/Library/Caches/wam
 ```
 
-### `wpm list`
+### `wam list`
 
-Lists the addons wpm installed in the chosen AddOns folder, with version, flavor and folder count, and the channel when it isn't stable. Addons installed by hand or by other managers aren't listed.
+Lists the addons wam installed in the chosen AddOns folder, with version, flavor and folder count, and the channel when it isn't stable. Addons installed by hand or by other managers aren't listed.
 
 ## Options
 
 | Option | Commands | Meaning |
 |---|---|---|
-| `--wow-dir <dir>` | all | The World of Warcraft install folder. Default: `WPM_WOW_DIR`, then the install wpm finds. |
+| `--wow-dir <dir>` | all | The World of Warcraft install folder. Default: `WAM_WOW_DIR`, then the install wam finds. |
 | `--flavor <name>` | all | `retail`, `classic`, `bcc`, `wrath`, `cata`, `mists`, `titan` or `forever`. Optional when it can be worked out from the folders. |
-| `--addons-dir <dir>` | all | Use this `Interface/AddOns` folder instead of the one in the WoW folder. Default: `WPM_ADDONS_DIR`. |
+| `--addons-dir <dir>` | all | Use this `Interface/AddOns` folder instead of the one in the WoW folder. Default: `WAM_ADDONS_DIR`. |
 | `--pre` | install, update | Allow prereleases (GitHub only). For `update`, switches the addons to prereleases. |
 | `--force` | install, update | Reinstall even if already at the latest version. |
 | `--check` | update | Only show which addons have a newer version. |
 | `--refresh` | install, update | Download source catalogs again instead of using cached copies. |
 | `--json` | all | Print one JSON document instead of text. |
 | `-h`, `--help` | | Show usage. |
+| `-v`, `--version` | | Print the version. |
 
-Flavors as used by wpm:
+Flavors as used by wam:
 
 | Flavor | Game |
 |---|---|
@@ -170,20 +180,20 @@ Flavors as used by wpm:
 
 | Variable | Meaning |
 |---|---|
-| `WPM_WOW_DIR` | Default for `--wow-dir`. |
-| `WPM_ADDONS_DIR` | Default for `--addons-dir`. |
-| `WPM_CACHE_DIR` | Where catalogs are cached. Default: the system cache folder (see [Cache](#cache)). |
+| `WAM_WOW_DIR` | Default for `--wow-dir`. |
+| `WAM_ADDONS_DIR` | Default for `--addons-dir`. |
+| `WAM_CACHE_DIR` | Where catalogs are cached. Default: the system cache folder (see [Cache](#cache)). |
 | `GITHUB_TOKEN` | A GitHub personal access token. Without one GitHub allows 60 API requests an hour; with one, 5000. A first install uses three; checking an installed addon for updates uses one (see [Cache](#cache)). The token is sent only to `api.github.com`. |
 
-A flag always wins over an environment variable. With `WPM_WOW_DIR` set, passing `--addons-dir` uses that folder; it isn't an error.
+A flag always wins over an environment variable. With `WAM_WOW_DIR` set, passing `--addons-dir` uses that folder; it isn't an error.
 
 ## Examples
 
 Set the WoW folder once and install a few addons:
 
 ```sh
-export WPM_WOW_DIR="/Applications/World of Warcraft"
-wpm install BigWigsMods/BigWigs DeadlyBossMods/DeadlyBossMods --flavor retail
+export WAM_WOW_DIR="/Applications/World of Warcraft"
+wam install BigWigsMods/BigWigs DeadlyBossMods/DeadlyBossMods --flavor retail
 ```
 
 ```
@@ -204,7 +214,7 @@ updated DeadlyBossMods/DeadlyBossMods 12.1.29 -> 12.1.30 (DBM-Core-12.1.30.zip, 
 Install ElvUI from Tukui:
 
 ```sh
-wpm install tukui:elvui --flavor retail
+wam install tukui:elvui --flavor retail
 ```
 
 ```
@@ -215,7 +225,7 @@ installed tukui:elvui 16.04 (elvui-16.04.zip, MD5 checked)
 Install from WoWInterface, by ID or page URL:
 
 ```sh
-wpm install wowi:11190 https://www.wowinterface.com/downloads/info9085-Dominos.html --flavor retail
+wam install wowi:11190 https://www.wowinterface.com/downloads/info9085-Dominos.html --flavor retail
 ```
 
 ```
@@ -230,13 +240,13 @@ Warnings don't stop an install; they are printed under it:
 ```
 installed wowinterface:18255 (HandyNotes_FlightMasters) v1.0.4 (HandyNotes_FlightMasters-v1.0.4.zip, MD5 checked)
   folders: HandyNotes_FlightMasters
-  warning: WoWInterface lists no game versions for HandyNotes_FlightMasters; wpm can't confirm it supports retail
+  warning: WoWInterface lists no game versions for HandyNotes_FlightMasters; wam can't confirm it supports retail
 ```
 
 Install for Classic Era:
 
 ```sh
-wpm install Questie/Questie --flavor classic
+wam install Questie/Questie --flavor classic
 ```
 
 An addon that doesn't support the flavor fails with the flavors it does support; other addons in the same command still install:
@@ -245,18 +255,18 @@ An addon that doesn't support the flavor fails with the flavors it does support;
 error: WeakAuras/WeakAuras2: WeakAuras/WeakAuras2 5.22.1 has no package for retail (offers: mists, titan, cata, classic, bcc)
 ```
 
-Try wpm on a copy instead of the real install:
+Try wam on a copy instead of the real install:
 
 ```sh
 mkdir -p ~/wow-test
 cp -R "/Applications/World of Warcraft/_retail_/Interface/AddOns" ~/wow-test/AddOns
-wpm install BigWigsMods/BigWigs --addons-dir ~/wow-test/AddOns --flavor retail
+wam install BigWigsMods/BigWigs --addons-dir ~/wow-test/AddOns --flavor retail
 ```
 
-List what wpm installed:
+List what wam installed:
 
 ```sh
-wpm list --flavor retail
+wam list --flavor retail
 ```
 
 ```
@@ -271,7 +281,7 @@ The same addon installed from two sources would share folders, so the second ins
 Check for updates, then update everything:
 
 ```sh
-wpm update --check --flavor retail
+wam update --check --flavor retail
 ```
 
 ```
@@ -282,14 +292,14 @@ wowinterface:11190 (Bartender4) 4.19.3 is up to date
 ```
 
 ```sh
-wpm update --flavor retail
+wam update --flavor retail
 ```
 
 Update or remove single addons by name:
 
 ```sh
-wpm update bigwigs elvui --flavor retail
-wpm remove "Titan Panel" --flavor retail
+wam update bigwigs elvui --flavor retail
+wam remove "Titan Panel" --flavor retail
 ```
 
 ```
@@ -378,7 +388,7 @@ With `--json`, each command prints one JSON document.
 
 ## Cache
 
-wpm keeps a per-user cache, shared by all game folders:
+wam keeps a per-user cache, shared by all game folders:
 
 | What | Kept for | Why |
 |---|---|---|
@@ -392,26 +402,26 @@ Without a token, GitHub counts each `304` against its 60-requests-an-hour limit 
 
 | OS | Folder |
 |---|---|
-| macOS | `~/Library/Caches/wpm/` |
-| Windows | `%LOCALAPPDATA%\wpm\Cache\` |
-| Linux | `$XDG_CACHE_HOME/wpm/` (default `~/.cache/wpm/`) |
+| macOS | `~/Library/Caches/wam/` |
+| Windows | `%LOCALAPPDATA%\wam\Cache\` |
+| Linux | `$XDG_CACHE_HOME/wam/` (default `~/.cache/wam/`) |
 
 - A copy is used for as long as the source's `Cache-Control: max-age` allows (an hour for WoWInterface), then downloaded again.
 - If the WoWInterface download fails, a copy up to 7 days old is used instead and the install prints a warning saying so. GitHub release lists never fall back to an old copy: the command fails instead of possibly missing an update.
 - `--refresh` ignores fresh copies for one run.
 - Deleting the folder is always safe.
 
-## Where wpm keeps its state
+## Where wam keeps its state
 
-wpm keeps its files in `Interface/.wpm/`, next to `AddOns`, in each game folder:
+wam keeps its files in `Interface/.wam/`, next to `AddOns`, in each game folder:
 
 ```
 _retail_/Interface/
 ├── AddOns/              addons
-└── .wpm/
-    ├── manifest.json    which addons wpm installed and which folders each owns
+└── .wam/
+    ├── manifest.json    which addons wam installed and which folders each owns
     ├── staging/         temporary, emptied after each install
     └── backup/          temporary, holds replaced folders until an install finishes
 ```
 
-The game ignores this folder. Deleting it makes wpm forget what it installed; the addons stay in place.
+The game ignores this folder. Deleting it makes wam forget what it installed; the addons stay in place.

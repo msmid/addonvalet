@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "wpm",
+      "name": "wam",
       "dependencies": {
         "fflate": "^0.8.4",
       },

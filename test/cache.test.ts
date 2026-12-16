@@ -11,7 +11,7 @@ const T0 = Date.UTC(2026, 11, 14, 12);
 let dir: string;
 let clock: number;
 beforeEach(async () => {
-  dir = await mkdtemp(join(tmpdir(), "wpm-cache-"));
+  dir = await mkdtemp(join(tmpdir(), "wam-cache-"));
   clock = T0;
 });
 afterEach(async () => {
@@ -143,9 +143,9 @@ describe("cache helpers", () => {
   });
 
   test("defaultCacheDir per platform", () => {
-    expect(defaultCacheDir("darwin", {}, "/Users/me")).toBe("/Users/me/Library/Caches/wpm");
-    expect(defaultCacheDir("linux", {}, "/home/me")).toBe("/home/me/.cache/wpm");
-    expect(defaultCacheDir("linux", { XDG_CACHE_HOME: "/xdg" }, "/home/me")).toBe("/xdg/wpm");
-    expect(defaultCacheDir("win32", { LOCALAPPDATA: "C:\\L" }, "C:\\U")).toContain("wpm");
+    expect(defaultCacheDir("darwin", {}, "/Users/me")).toBe("/Users/me/Library/Caches/wam");
+    expect(defaultCacheDir("linux", {}, "/home/me")).toBe("/home/me/.cache/wam");
+    expect(defaultCacheDir("linux", { XDG_CACHE_HOME: "/xdg" }, "/home/me")).toBe("/xdg/wam");
+    expect(defaultCacheDir("win32", { LOCALAPPDATA: "C:\\L" }, "C:\\U")).toContain("wam");
   });
 });

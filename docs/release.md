@@ -1,0 +1,59 @@
+# Building and releasing wam
+
+## Build locally
+
+```sh
+bun run build        # this machine's platform only
+bun run build:all    # all six platforms (cross-compiled; about 20 s)
+```
+
+Output in `dist/` (ignored by git):
+
+| Path | What |
+|---|---|
+| `dist/npm/wam/` | `@msmid/wam`: the Node launcher (`bin/wam.js`), README, and `optionalDependencies` on every platform package |
+| `dist/npm/wam-<os>-<arch>/` | `@msmid/wam-<os>-<arch>`: the compiled binary in `bin/`, with `os`/`cpu` set so npm installs only the matching one |
+| `dist/release/` | `wam-<version>-<os>-<arch>.tar.gz` (`.zip` for Windows) and `SHA256SUMS`, for GitHub Releases |
+
+The npm packages are scoped because the unscoped name `wam` is taken by an unrelated package (checked 2026-12-16).
+
+Platforms: `darwin-arm64`, `darwin-x64`, `linux-x64`, `linux-arm64`, `win32-x64`, `win32-arm64`. The scope and platform list are set in `scripts/build.ts`. Why this layout: [ADR-0004](adr/0004-npm-binaries-as-optional-dependencies.md).
+
+Try a build without publishing:
+
+```sh
+dist/npm/wam-darwin-arm64/bin/wam --version
+WAM_BINARY=dist/npm/wam-darwin-arm64/bin/wam node dist/npm/wam/bin/wam.js where
+```
+
+## Release
+
+The version lives in `package.json`. To release:
+
+1. Set `version` in `package.json` and commit.
+2. Tag and push: `git tag v0.1.0 && git push origin main v0.1.0`.
+
+`.github/workflows/release.yml` then:
+
+1. checks the tag matches `package.json`, typechecks, tests and builds all platforms;
+2. runs every binary on its own OS (`--version`, `--help`) and runs the launcher under Node 22;
+3. publishes the six platform packages, then `@msmid/wam`, with `--access public --provenance`;
+4. creates a GitHub Release with the archives and `SHA256SUMS`.
+
+`ci.yml` typechecks and tests on Linux, macOS and Windows for every push to `main` and every pull request, and checks that all platforms build.
+
+### One-time setup
+
+- **GitHub repository.** The project has no remote yet; the workflows run once it's pushed to GitHub. Add its URL to `package.json` as `"repository": { "type": "git", "url": "git+https://github.com/<owner>/<repo>.git" }`; the build copies it into every package, and npm provenance refuses to publish without a matching one.
+- **Runners.** The smoke tests use `ubuntu-24.04-arm` and `windows-11-arm`, which are free for public repositories only; on a private repository, drop those two rows or use paid larger runners. `macos-15-intel` covers Intel Macs.
+- **npm.** `@msmid` must be the npm user or organization publishing. Create an npm access token that can publish, store it as the `NPM_TOKEN` secret of a GitHub environment named `release`, and require approval on that environment if you want a manual gate before publishing. After the first release, npm's trusted publishing (OIDC from GitHub Actions) can replace the token; it is configured per package on npmjs.com.
+
+## Not done yet
+
+- **Code signing.** The binaries are unsigned (macOS ad-hoc only).
+  - npm installs don't set macOS's quarantine flag, so they run.
+  - Archives downloaded from GitHub in a browser do get it; Gatekeeper then blocks the binary until `xattr -d com.apple.quarantine wam` or signing and notarization with an Apple Developer ID.
+  - Windows Smart App Control and SmartScreen may block or warn about the unsigned `wam.exe`; an Authenticode certificate fixes that.
+- **Homebrew and Scoop.** Both can install from the GitHub Release archives; a tap formula and a bucket manifest need the release URLs and checksums from `SHA256SUMS`.
+- **musl (Alpine Linux).** Bun can build `bun-linux-x64-musl`, but npm versions without `libc` filtering would install it next to the glibc binary on every Linux x64 machine, so it's left out.
+- **Size.** Each binary embeds the Bun runtime: 60–82 MB unpacked, 24–39 MB compressed.

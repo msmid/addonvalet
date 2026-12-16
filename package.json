@@ -1,17 +1,19 @@
 {
-  "name": "wpm",
-  "version": "0.0.0",
+  "name": "wam",
+  "version": "0.1.0",
   "private": true,
   "description": "World of Warcraft addon manager",
   "license": "MIT",
   "type": "module",
   "bin": {
-    "wpm": "src/cli.ts"
+    "wam": "src/cli.ts"
   },
   "scripts": {
-    "wpm": "bun run src/cli.ts",
+    "wam": "bun run src/cli.ts",
     "test": "bun test",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "build": "bun run scripts/build.ts --current",
+    "build:all": "bun run scripts/build.ts"
   },
   "dependencies": {
     "fflate": "^0.8.4"

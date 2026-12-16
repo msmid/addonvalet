@@ -6,7 +6,7 @@ import { LocationError, resolveLocation } from "../src/core/location.ts";
 
 let wow: string;
 beforeEach(async () => {
-  wow = await mkdtemp(join(tmpdir(), "wpm-wow-"));
+  wow = await mkdtemp(join(tmpdir(), "wam-wow-"));
 });
 afterEach(async () => {
   await rm(wow, { recursive: true, force: true });
@@ -85,7 +85,7 @@ describe("resolveLocation without a folder", () => {
   });
 
   test("explains when nothing or several installs are found", async () => {
-    await expect(resolveLocation({ detect: async () => [] })).rejects.toThrow(/couldn't find World of Warcraft.*WPM_WOW_DIR/);
+    await expect(resolveLocation({ detect: async () => [] })).rejects.toThrow(/couldn't find World of Warcraft.*WAM_WOW_DIR/);
     await expect(resolveLocation({ detect: async () => [install("/a"), install("/b")] })).rejects.toThrow(
       /several World of Warcraft installs \(\/a, \/b\)/,
     );

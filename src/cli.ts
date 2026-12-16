@@ -11,6 +11,7 @@ import {
   type UpdateOutcome,
   updateAddons,
 } from "./core/addons.ts";
+import pkg from "../package.json" with { type: "json" };
 import { createJsonCache, defaultCacheDir } from "./core/cache.ts";
 import { type DetectedInstall, detectInstalls, inspectInstall, readBuildInfo } from "./core/detect.ts";
 import { FLAVORS, type Flavor, isFlavor } from "./core/flavor.ts";
@@ -23,14 +24,14 @@ import { CHANNEL, type Source, type VerifiedBy } from "./sources/source.ts";
 import { createTukuiSource } from "./sources/tukui.ts";
 import { createWowiSource } from "./sources/wowinterface.ts";
 
-const USAGE = `wpm: World of Warcraft addon manager (prototype)
+const USAGE = `wam: World of Warcraft addon manager (prototype)
 
 Usage:
-  wpm install <addon>... [options]   Install or update addons
-  wpm update [<addon>...] [options]  Update installed addons (all when none named)
-  wpm remove <addon>... [options]    Delete installed addons and forget them
-  wpm list [options]                 List addons wpm installed
-  wpm where [options]                Show the WoW install and AddOns folder wpm uses
+  wam install <addon>... [options]   Install or update addons
+  wam update [<addon>...] [options]  Update installed addons (all when none named)
+  wam remove <addon>... [options]    Delete installed addons and forget them
+  wam list [options]                 List addons wam installed
+  wam where [options]                Show the WoW install and AddOns folder wam uses
 
 For update and remove, an addon can also be named by its repo name or title
 as shown by list (e.g. BigWigs, Bartender4, elvui).
@@ -41,22 +42,23 @@ Addons:
   wowinterface:<id>, wowi:<id>, or page URL   WoWInterface
 
 Options:
-  --wow-dir <dir>     The World of Warcraft install folder (or WPM_WOW_DIR);
+  --wow-dir <dir>     The World of Warcraft install folder (or WAM_WOW_DIR);
                       found automatically when neither folder option is given
   --flavor <name>     ${FLAVORS.join(" | ")}
                       Optional when the install has a single game folder
   --addons-dir <dir>  Use this Interface/AddOns folder instead of the one in
-                      --wow-dir (or WPM_ADDONS_DIR); flavor guessed from the path
+                      --wow-dir (or WAM_ADDONS_DIR); flavor guessed from the path
   --pre               Allow prereleases (update: switch named addons to prereleases)
   --force             Reinstall even if already at the latest version
   --check             update: only show which addons have a newer version
   --refresh           Download source catalogs again instead of using cached copies
   --json              Print machine-readable JSON
+  -v, --version       Print the version
 
 Environment:
-  WPM_WOW_DIR         Default for --wow-dir
-  WPM_ADDONS_DIR      Default for --addons-dir
-  WPM_CACHE_DIR       Where catalogs are cached (default: the system cache folder)
+  WAM_WOW_DIR         Default for --wow-dir
+  WAM_ADDONS_DIR      Default for --addons-dir
+  WAM_CACHE_DIR       Where catalogs are cached (default: the system cache folder)
   GITHUB_TOKEN        Personal access token; raises the GitHub limit from 60 to 5000 requests/hour
 `;
 
@@ -74,8 +76,8 @@ async function locate(flags: LocationFlags): Promise<{ layout: InstallLayout; fl
     throw new UsageError(`unknown flavor "${flags.flavor}"; expected one of ${FLAVORS.join(", ")}`);
   }
   const anyFlag = flags["wow-dir"] !== undefined || flags["addons-dir"] !== undefined;
-  const wowDir = anyFlag ? flags["wow-dir"] : process.env.WPM_WOW_DIR || undefined;
-  const addonsDir = anyFlag ? flags["addons-dir"] : process.env.WPM_ADDONS_DIR || undefined;
+  const wowDir = anyFlag ? flags["wow-dir"] : process.env.WAM_WOW_DIR || undefined;
+  const addonsDir = anyFlag ? flags["addons-dir"] : process.env.WAM_ADDONS_DIR || undefined;
   try {
     const loc = await resolveLocation({ wowDir, addonsDir, flavor: flags.flavor });
     return { layout: { addonsDir: loc.addonsDir, stateDir: defaultStateDir(loc.addonsDir) }, flavor: loc.flavor };
@@ -111,7 +113,7 @@ function describe(r: InstallResult): string {
         : `updated ${name} ${r.previousVersion} -> ${r.version}`;
   const lines = [`${head} (${r.packageName}, ${VERIFIED_TEXT[r.verifiedBy]})`, `  folders: ${r.folders.join(", ")}`];
   if (r.removedFolders.length) lines.push(`  removed: ${r.removedFolders.join(", ")}`);
-  if (r.replacedUnmanaged.length) lines.push(`  replaced folders wpm didn't manage: ${r.replacedUnmanaged.join(", ")}`);
+  if (r.replacedUnmanaged.length) lines.push(`  replaced folders wam didn't manage: ${r.replacedUnmanaged.join(", ")}`);
   for (const w of r.warnings) lines.push(`  warning: ${w}`);
   return lines.join("\n");
 }
@@ -128,7 +130,7 @@ interface CliValues {
 
 /** All sources, sharing one cache. Prefixed sources first: GitHub also claims bare owner/repo. */
 function makeSources(values: CliValues): Source[] {
-  const cache = createJsonCache({ dir: process.env.WPM_CACHE_DIR || defaultCacheDir(), refresh: values.refresh });
+  const cache = createJsonCache({ dir: process.env.WAM_CACHE_DIR || defaultCacheDir(), refresh: values.refresh });
   return [
     createTukuiSource(),
     createWowiSource({ cache }),
@@ -149,7 +151,7 @@ function resolveNames(
     if (found.length === 1) {
       if (!keys.includes(found[0]!)) keys.push(found[0]!);
     } else if (found.length === 0) {
-      errors.push({ input, error: "not installed by wpm here (see wpm list)" });
+      errors.push({ input, error: "not installed by wam here (see wam list)" });
     } else {
       const options = found.map((k) => {
         const a = manifest.addons[k]!;
@@ -161,21 +163,21 @@ function resolveNames(
   return { keys, errors };
 }
 
-/** `wpm where`: what was found, how, and which AddOns folder commands would use. Read-only. */
+/** `wam where`: what was found, how, and which AddOns folder commands would use. Read-only. */
 async function where(values: LocationFlags & { json?: boolean }): Promise<number> {
   if (values.flavor !== undefined && !isFlavor(values.flavor)) {
     throw new UsageError(`unknown flavor "${values.flavor}"; expected one of ${FLAVORS.join(", ")}`);
   }
   const anyFlag = values["wow-dir"] !== undefined || values["addons-dir"] !== undefined;
-  const wowDirArg = anyFlag ? values["wow-dir"] : process.env.WPM_WOW_DIR || undefined;
-  const addonsDirArg = anyFlag ? values["addons-dir"] : process.env.WPM_ADDONS_DIR || undefined;
-  const cacheDir = process.env.WPM_CACHE_DIR || defaultCacheDir();
+  const wowDirArg = anyFlag ? values["wow-dir"] : process.env.WAM_WOW_DIR || undefined;
+  const addonsDirArg = anyFlag ? values["addons-dir"] : process.env.WAM_ADDONS_DIR || undefined;
+  const cacheDir = process.env.WAM_CACHE_DIR || defaultCacheDir();
 
   let installs: DetectedInstall[] = [];
   if (addonsDirArg === undefined) {
     installs =
       wowDirArg !== undefined
-        ? [await inspectInstall(resolve(wowDirArg), values["wow-dir"] !== undefined ? "--wow-dir" : "WPM_WOW_DIR")]
+        ? [await inspectInstall(resolve(wowDirArg), values["wow-dir"] !== undefined ? "--wow-dir" : "WAM_WOW_DIR")]
         : await detectInstalls();
   }
   const products = await Promise.all(installs.map((i) => readBuildInfo(i.wowDir)));
@@ -211,7 +213,7 @@ async function where(values: LocationFlags & { json?: boolean }): Promise<number
   }
 
   if (addonsDirArg !== undefined) {
-    console.log(`AddOns folder given by ${values["addons-dir"] !== undefined ? "--addons-dir" : "WPM_ADDONS_DIR"}`);
+    console.log(`AddOns folder given by ${values["addons-dir"] !== undefined ? "--addons-dir" : "WAM_ADDONS_DIR"}`);
   } else if (installs.length === 0) {
     console.log("No World of Warcraft install found.");
   }
@@ -244,9 +246,14 @@ async function main(argv: string[]): Promise<number> {
       refresh: { type: "boolean", default: false },
       json: { type: "boolean", default: false },
       help: { type: "boolean", short: "h", default: false },
+      version: { type: "boolean", short: "v", default: false },
     },
   });
   const [command, ...args] = positionals;
+  if (values.version) {
+    console.log(pkg.version);
+    return 0;
+  }
   if (values.help || !command) {
     process.stdout.write(USAGE);
     return command || values.help ? 0 : 2;
@@ -295,7 +302,7 @@ async function main(argv: string[]): Promise<number> {
         return 1;
       }
       if (!named && Object.keys(manifest.addons).length === 0) {
-        print("no addons installed by wpm");
+        print("no addons installed by wam");
         if (values.json) console.log(JSON.stringify({ flavor, addonsDir: layout.addonsDir, results: [] }, null, 2));
         return 0;
       }
@@ -360,7 +367,7 @@ async function main(argv: string[]): Promise<number> {
       if (values.json) {
         console.log(JSON.stringify({ addonsDir: layout.addonsDir, addons }, null, 2));
       } else if (addons.length === 0) {
-        console.log("no addons installed by wpm");
+        console.log("no addons installed by wam");
       } else {
         for (const a of addons) {
           const channel = a.channel && a.channel !== CHANNEL.STABLE ? `  (${a.channel})` : "";
