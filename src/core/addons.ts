@@ -67,7 +67,7 @@ export type InstallResult =
       folders: string[];
       /** Folders the previous version had that the new one doesn't; deleted. */
       removedFolders: string[];
-      /** Existing folders wam didn't own that were overwritten. */
+      /** Existing folders addonvalet didn't own that were overwritten. */
       replacedUnmanaged: string[];
       verifiedBy: VerifiedBy;
     };
@@ -304,7 +304,7 @@ export class NotInstalledError extends Error {
 export async function removeAddon(layout: InstallLayout, key: string): Promise<RemoveResult> {
   const manifest = await readManifest(layout.stateDir);
   const addon = manifest.addons[key];
-  if (!addon) throw new NotInstalledError(`${key} isn't installed by wam`);
+  if (!addon) throw new NotInstalledError(`${key} isn't installed by addonvalet`);
   const unsafe = addon.folders.filter((f) => !isPlainFolderName(f));
   if (unsafe.length) throw new Error(`manifest entry ${key} has invalid folder names: ${unsafe.join(", ")}`);
 

@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "wam",
+      "name": "addonvalet",
       "dependencies": {
         "fflate": "^0.8.4",
       },

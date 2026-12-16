@@ -3,15 +3,15 @@ import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 
-/** Per-user cache folder: `~/Library/Caches/wam`, `%LOCALAPPDATA%\wam\Cache` or `$XDG_CACHE_HOME/wam`. */
+/** Per-user cache folder: `~/Library/Caches/addonvalet`, `%LOCALAPPDATA%\addonvalet\Cache` or `$XDG_CACHE_HOME/addonvalet`. */
 export function defaultCacheDir(
   platform: NodeJS.Platform = process.platform,
   env: NodeJS.ProcessEnv = process.env,
   home: string = homedir(),
 ): string {
-  if (platform === "darwin") return join(home, "Library", "Caches", "wam");
-  if (platform === "win32") return join(env.LOCALAPPDATA || join(home, "AppData", "Local"), "wam", "Cache");
-  return join(env.XDG_CACHE_HOME || join(home, ".cache"), "wam");
+  if (platform === "darwin") return join(home, "Library", "Caches", "addonvalet");
+  if (platform === "win32") return join(env.LOCALAPPDATA || join(home, "AppData", "Local"), "addonvalet", "Cache");
+  return join(env.XDG_CACHE_HOME || join(home, ".cache"), "addonvalet");
 }
 
 export const CACHE_HIT = {

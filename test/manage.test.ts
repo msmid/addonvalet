@@ -15,7 +15,7 @@ import { addonZip, type FakeRelease, fakeGitHub, releaseJson } from "./support/g
 let root: string;
 let layout: InstallLayout;
 beforeEach(async () => {
-  root = await mkdtemp(join(tmpdir(), "wam-manage-"));
+  root = await mkdtemp(join(tmpdir(), "addonvalet-manage-"));
   const addonsDir = join(root, "_retail_", "Interface", "AddOns");
   layout = { addonsDir, stateDir: defaultStateDir(addonsDir) };
 });
@@ -153,7 +153,7 @@ describe("removeAddon", () => {
 describe("GitHub with a cache", () => {
   let cacheDir: string;
   beforeEach(async () => {
-    cacheDir = await mkdtemp(join(tmpdir(), "wam-ghcache-"));
+    cacheDir = await mkdtemp(join(tmpdir(), "addonvalet-ghcache-"));
   });
   afterEach(async () => {
     await rm(cacheDir, { recursive: true, force: true });

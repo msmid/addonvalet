@@ -1,4 +1,4 @@
-# wam
+# addonvalet
 
 A command-line and terminal UI manager that installs and updates World of Warcraft addons from public release sources.
 
@@ -37,7 +37,7 @@ _Avoid_: mod, package (for the installed thing)
 ### Distribution side
 
 **Source**:
-A place `wam` downloads addons from (GitHub, WoWInterface, Tukui, CurseForge, Wago), each reached through its own adapter.
+A place `addonvalet` downloads addons from (GitHub, WoWInterface, Tukui, CurseForge, Wago), each reached through its own adapter.
 _Avoid_: provider, registry (except for the hosted sites specifically), repo
 
 **Release**:
@@ -66,11 +66,11 @@ _Avoid_: registry, database
 ### Ownership
 
 **Manifest**:
-`wam`'s record of which addons it installed, from which source and release, and which addon folders each owns.
+`addonvalet`'s record of which addons it installed, from which source and release, and which addon folders each owns.
 _Avoid_: lockfile (until pinning exists), database
 
 **Adopt**:
-Taking an addon that was installed without `wam` into the manifest by matching its folders to a source.
+Taking an addon that was installed without `addonvalet` into the manifest by matching its folders to a source.
 _Avoid_: reconcile, link, import
 
 **Fingerprint**:

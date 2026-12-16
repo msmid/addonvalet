@@ -12,7 +12,7 @@ import {
 
 const API = "https://api.tukui.org/v1";
 
-/** The subset of `GET /v1/addon/{slug}` wam uses. Checked 2026-12-14. */
+/** The subset of `GET /v1/addon/{slug}` addonvalet uses. Checked 2026-12-14. */
 interface TukuiAddon {
   slug: string;
   name: string;
@@ -61,7 +61,7 @@ function md5FromEtag(etag: string | null): string | undefined {
 
 export function createTukuiSource(options: TukuiSourceOptions = {}): Source<TukuiPackage> {
   const doFetch = options.fetch ?? fetch;
-  const headers = { "User-Agent": "wam" };
+  const headers = { "User-Agent": "addonvalet" };
 
   return {
     id: SOURCE.TUKUI,

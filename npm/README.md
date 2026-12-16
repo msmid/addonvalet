@@ -1,20 +1,20 @@
-# wam
+# addonvalet
 
 A command-line manager for World of Warcraft addons. It installs and updates addons from GitHub releases, WoWInterface and Tukui (ElvUI), and finds your WoW install by itself.
 
 ```sh
-npm install -g @msmid/wam
+npm install -g addonvalet
 
-wam where                                   # show the WoW install and AddOns folder wam will use
-wam install BigWigsMods/BigWigs tukui:elvui wowi:11190
-wam update --check
-wam update
-wam list
-wam remove bigwigs
+addonvalet where                                   # show the WoW install and AddOns folder addonvalet will use
+addonvalet install BigWigsMods/BigWigs tukui:elvui wowi:11190
+addonvalet update --check
+addonvalet update
+addonvalet list
+addonvalet remove bigwigs
 ```
 
-wam is a self-contained binary; npm installs the one for your platform (macOS, Linux and Windows, x64 and arm64). Node.js only runs a small launcher.
+addonvalet is a self-contained binary; npm installs the one for your platform (macOS, Linux and Windows, x64 and arm64). Node.js only runs a small launcher.
 
-Back up your `Interface/AddOns` folder before the first run: wam replaces existing folders with the same names as the addons it installs.
+Back up your `Interface/AddOns` folder before the first run: addonvalet replaces existing folders with the same names as the addons it installs.
 
 Status: prototype. License: MIT.

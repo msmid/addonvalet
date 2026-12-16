@@ -1,15 +1,15 @@
 {
-  "name": "wam",
+  "name": "addonvalet",
   "version": "0.1.0",
   "private": true,
   "description": "World of Warcraft addon manager",
   "license": "MIT",
   "type": "module",
   "bin": {
-    "wam": "src/cli.ts"
+    "addonvalet": "src/cli.ts"
   },
   "scripts": {
-    "wam": "bun run src/cli.ts",
+    "addonvalet": "bun run src/cli.ts",
     "test": "bun test",
     "typecheck": "tsc --noEmit",
     "build": "bun run scripts/build.ts --current",

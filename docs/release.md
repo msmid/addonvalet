@@ -1,4 +1,4 @@
-# Building and releasing wam
+# Building and releasing addonvalet
 
 ## Build locally
 
@@ -11,21 +11,19 @@ Output in `dist/` (ignored by git):
 
 | Path | What |
 |---|---|
-| `dist/npm/wam/` | `@msmid/wam`: the Node launcher (`bin/wam.js`), README, and `optionalDependencies` on every platform package |
-| `dist/npm/wam-<os>-<arch>/` | `@msmid/wam-<os>-<arch>`: the compiled binary in `bin/`, with `os`/`cpu` set so npm installs only the matching one |
-| `dist/release/` | `wam-<version>-<os>-<arch>.tar.gz` (`.zip` for Windows) and `SHA256SUMS`, for GitHub Releases |
+| `dist/npm/addonvalet/` | `addonvalet`: the Node launcher (`bin/addonvalet.js`), README, and `optionalDependencies` on every platform package |
+| `dist/npm/addonvalet-<os>-<arch>/` | `addonvalet-<os>-<arch>`: the compiled binary in `bin/`, with `os`/`cpu` set so npm installs only the matching one |
+| `dist/release/` | `addonvalet-<version>-<os>-<arch>.tar.gz` (`.zip` for Windows) and `SHA256SUMS`, for GitHub Releases |
 
-The npm packages are scoped because the unscoped name `wam` is taken by an unrelated package (checked 2026-12-16).
-
-Platforms: `darwin-arm64`, `darwin-x64`, `linux-x64`, `linux-arm64`, `win32-x64`, `win32-arm64`. The scope and platform list are set in `scripts/build.ts`. Why this layout: [ADR-0004](adr/0004-npm-binaries-as-optional-dependencies.md).
+Platforms: `darwin-arm64`, `darwin-x64`, `linux-x64`, `linux-arm64`, `win32-x64`, `win32-arm64`. The platform list is set in `scripts/build.ts`. Why this layout: [ADR-0004](adr/0004-npm-binaries-as-optional-dependencies.md).
 
 The binaries are compiled with Bun's `.env`, `bunfig.toml`, `tsconfig.json` and `package.json` autoloading turned off: by default a compiled Bun binary reads `.env` and `bunfig.toml` from the folder it runs in, and a `bunfig.toml` `preload` runs code. The build runs the host binary in a folder holding both files and fails if either takes effect.
 
 Try a build without publishing:
 
 ```sh
-dist/npm/wam-darwin-arm64/bin/wam --version
-WAM_BINARY=dist/npm/wam-darwin-arm64/bin/wam node dist/npm/wam/bin/wam.js where
+dist/npm/addonvalet-darwin-arm64/bin/addonvalet --version
+ADDONVALET_BINARY=dist/npm/addonvalet-darwin-arm64/bin/addonvalet node dist/npm/addonvalet/bin/addonvalet.js where
 ```
 
 ## Release
@@ -39,7 +37,7 @@ The version lives in `package.json`. To release:
 
 1. checks the tag matches `package.json`, typechecks, tests and builds all platforms;
 2. runs every binary on its own OS (`--version`, `--help`) and runs the launcher under Node 22;
-3. publishes the six platform packages, then `@msmid/wam`, with `--access public --provenance`;
+3. publishes the six platform packages, then `addonvalet`, with `--access public --provenance`;
 4. creates a GitHub Release with the archives and `SHA256SUMS`.
 
 `ci.yml` typechecks and tests on Linux, macOS and Windows for every push to `main` and every pull request, and checks that all platforms build.
@@ -48,14 +46,14 @@ The version lives in `package.json`. To release:
 
 - **GitHub repository.** The project has no remote yet; the workflows run once it's pushed to GitHub. Add its URL to `package.json` as `"repository": { "type": "git", "url": "git+https://github.com/<owner>/<repo>.git" }`; the build copies it into every package, and npm provenance refuses to publish without a matching one.
 - **Runners.** The smoke tests use `ubuntu-24.04-arm` and `windows-11-arm`, which are free for public repositories only; on a private repository, drop those two rows or use paid larger runners. `macos-15-intel` covers Intel Macs.
-- **npm.** `@msmid` must be the npm user or organization publishing. Create an npm access token that can publish, store it as the `NPM_TOKEN` secret of a GitHub environment named `release`, and require approval on that environment if you want a manual gate before publishing. After the first release, npm's trusted publishing (OIDC from GitHub Actions) can replace the token; it is configured per package on npmjs.com.
+- **npm.** The first publish claims the names `addonvalet` and `addonvalet-<os>-<arch>` for the npm account that publishes (they were free on 2026-12-16). Create an npm access token that can publish, store it as the `NPM_TOKEN` secret of a GitHub environment named `release`, and require approval on that environment if you want a manual gate before publishing. After the first release, npm's trusted publishing (OIDC from GitHub Actions) can replace the token; it is configured per package on npmjs.com.
 
 ## Not done yet
 
 - **Code signing.** The binaries are unsigned (macOS ad-hoc only).
   - npm installs don't set macOS's quarantine flag, so they run.
-  - Archives downloaded from GitHub in a browser do get it; Gatekeeper then blocks the binary until `xattr -d com.apple.quarantine wam` or signing and notarization with an Apple Developer ID.
-  - Windows Smart App Control and SmartScreen may block or warn about the unsigned `wam.exe`; an Authenticode certificate fixes that.
+  - Archives downloaded from GitHub in a browser do get it; Gatekeeper then blocks the binary until `xattr -d com.apple.quarantine addonvalet` or signing and notarization with an Apple Developer ID.
+  - Windows Smart App Control and SmartScreen may block or warn about the unsigned `addonvalet.exe`; an Authenticode certificate fixes that.
 - **Homebrew and Scoop.** Both can install from the GitHub Release archives; a tap formula and a bucket manifest need the release URLs and checksums from `SHA256SUMS`.
 - **musl (Alpine Linux).** Bun can build `bun-linux-x64-musl`, but npm versions without `libc` filtering would install it next to the glibc binary on every Linux x64 machine, so it's left out.
 - **Size.** Each binary embeds the Bun runtime: 60–82 MB unpacked, 24–39 MB compressed.

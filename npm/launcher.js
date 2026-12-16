@@ -1,33 +1,32 @@
 #!/usr/bin/env node
-// npm entry point for wam. npm installs exactly one platform package (via
+// npm entry point for addonvalet. npm installs exactly one platform package (via
 // optionalDependencies with os/cpu filters); this script finds its binary and
-// runs it. The scope and platform list below are filled in by scripts/build.ts.
+// runs it. The platform list below is filled in by scripts/build.ts.
 "use strict";
 
 const { spawn } = require("node:child_process");
 const fs = require("node:fs");
 const os = require("node:os");
 
-const SCOPE = "__WAM_SCOPE__";
-const PLATFORMS = __WAM_PLATFORMS__;
+const PLATFORMS = __ADDONVALET_PLATFORMS__;
 
 function fail(message) {
-  process.stderr.write(`wam: ${message}\n`);
+  process.stderr.write(`addonvalet: ${message}\n`);
   process.exit(1);
 }
 
 function binaryPath() {
-  if (process.env.WAM_BINARY) return process.env.WAM_BINARY;
+  if (process.env.ADDONVALET_BINARY) return process.env.ADDONVALET_BINARY;
   const platform = `${process.platform}-${process.arch}`;
-  const exe = process.platform === "win32" ? "wam.exe" : "wam";
+  const exe = process.platform === "win32" ? "addonvalet.exe" : "addonvalet";
   if (!PLATFORMS.includes(platform)) {
     fail(`no build for ${platform}. Supported: ${PLATFORMS.join(", ")}.`);
   }
   try {
-    return require.resolve(`${SCOPE}/wam-${platform}/bin/${exe}`);
+    return require.resolve(`addonvalet-${platform}/bin/${exe}`);
   } catch {
     fail(
-      `the binary package ${SCOPE}/wam-${platform} is missing. ` +
+      `the binary package addonvalet-${platform} is missing. ` +
         "It is an optional dependency; reinstall without --omit=optional / --no-optional.",
     );
   }

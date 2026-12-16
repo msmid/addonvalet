@@ -6,13 +6,13 @@ import { extractPackage } from "./extract.ts";
 export interface InstallLayout {
   /** The flavor's `Interface/AddOns` folder. */
   addonsDir: string;
-  /** wam's working folder; must be on the same volume as `addonsDir` so `rename` is atomic. */
+  /** addonvalet's working folder; must be on the same volume as `addonsDir` so `rename` is atomic. */
   stateDir: string;
 }
 
-/** Default state folder: `Interface/.wam`, a sibling of `AddOns` the client ignores. */
+/** Default state folder: `Interface/.addonvalet`, a sibling of `AddOns` the client ignores. */
 export function defaultStateDir(addonsDir: string): string {
-  return join(addonsDir, "..", ".wam");
+  return join(addonsDir, "..", ".addonvalet");
 }
 
 async function exists(path: string): Promise<boolean> {

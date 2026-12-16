@@ -1,4 +1,4 @@
-/** Game client variants wam knows about. */
+/** Game client variants addonvalet knows about. */
 export const FLAVORS = [
   "retail",
   "classic",

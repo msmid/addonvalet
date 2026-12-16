@@ -179,7 +179,7 @@ describe("WoWInterface source", () => {
 describe("WoWInterface catalog cache", () => {
   let dir: string;
   beforeEach(async () => {
-    dir = await mkdtemp(join(tmpdir(), "wam-wowi-cache-"));
+    dir = await mkdtemp(join(tmpdir(), "addonvalet-wowi-cache-"));
   });
   afterEach(async () => {
     await rm(dir, { recursive: true, force: true });
@@ -213,7 +213,7 @@ describe("installing from WoWInterface", () => {
   let root: string;
   let layout: InstallLayout;
   beforeEach(async () => {
-    root = await mkdtemp(join(tmpdir(), "wam-wowi-"));
+    root = await mkdtemp(join(tmpdir(), "addonvalet-wowi-"));
     const addonsDir = join(root, "_retail_", "Interface", "AddOns");
     layout = { addonsDir, stateDir: defaultStateDir(addonsDir) };
   });

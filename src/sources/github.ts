@@ -14,7 +14,7 @@ import {
 
 const API = "https://api.github.com";
 
-/** The subset of GitHub's release asset object wam uses. */
+/** The subset of GitHub's release asset object addonvalet uses. */
 interface GhAsset {
   name: string;
   /** API URL; with `Accept: application/octet-stream` it redirects to the bytes. */
@@ -90,7 +90,7 @@ export function createGitHubSource(options: GitHubSourceOptions = {}): Source<Gi
     const h: Record<string, string> = {
       Accept: accept,
       "X-GitHub-Api-Version": "2022-11-28",
-      "User-Agent": "wam",
+      "User-Agent": "addonvalet",
     };
     if (options.token) h.Authorization = `Bearer ${options.token}`;
     return h;
@@ -147,7 +147,7 @@ export function createGitHubSource(options: GitHubSourceOptions = {}): Source<Gi
     if (res.status >= 300 && res.status < 400) {
       const location = res.headers.get("location");
       if (!location) throw new SourceError(`redirect without location for asset ${asset.name}`);
-      res = await doFetch(location, { headers: { "User-Agent": "wam" } });
+      res = await doFetch(location, { headers: { "User-Agent": "addonvalet" } });
     }
     await check(res, `asset ${asset.name}`);
     return new Uint8Array(await res.arrayBuffer());
@@ -168,7 +168,7 @@ export function createGitHubSource(options: GitHubSourceOptions = {}): Source<Gi
       const metaAsset = release.assets.find((a) => a.name === "release.json");
       if (!metaAsset) {
         throw new SourceError(
-          `${ref} ${release.tag_name} has no release.json, so wam can't tell which file to install (see docs/adr/0003).`,
+          `${ref} ${release.tag_name} has no release.json, so addonvalet can't tell which file to install (see docs/adr/0003).`,
         );
       }
       const meta = await getReleaseMetadata(metaAsset);

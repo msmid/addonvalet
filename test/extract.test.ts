@@ -7,7 +7,7 @@ import { extractPackage, safeEntrySegments, UnsafeArchiveError } from "../src/co
 
 let dir: string;
 beforeEach(async () => {
-  dir = await mkdtemp(join(tmpdir(), "wam-extract-"));
+  dir = await mkdtemp(join(tmpdir(), "addonvalet-extract-"));
 });
 afterEach(async () => {
   await rm(dir, { recursive: true, force: true });

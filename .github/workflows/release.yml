@@ -40,12 +40,12 @@ jobs:
       fail-fast: true
       matrix:
         include:
-          - { os: ubuntu-latest, pkg: wam-linux-x64, exe: wam }
-          - { os: ubuntu-24.04-arm, pkg: wam-linux-arm64, exe: wam }
-          - { os: macos-latest, pkg: wam-darwin-arm64, exe: wam }
-          - { os: macos-15-intel, pkg: wam-darwin-x64, exe: wam }
-          - { os: windows-latest, pkg: wam-win32-x64, exe: wam.exe }
-          - { os: windows-11-arm, pkg: wam-win32-arm64, exe: wam.exe }
+          - { os: ubuntu-latest, pkg: addonvalet-linux-x64, exe: addonvalet }
+          - { os: ubuntu-24.04-arm, pkg: addonvalet-linux-arm64, exe: addonvalet }
+          - { os: macos-latest, pkg: addonvalet-darwin-arm64, exe: addonvalet }
+          - { os: macos-15-intel, pkg: addonvalet-darwin-x64, exe: addonvalet }
+          - { os: windows-latest, pkg: addonvalet-win32-x64, exe: addonvalet.exe }
+          - { os: windows-11-arm, pkg: addonvalet-win32-arm64, exe: addonvalet.exe }
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/download-artifact@v4
@@ -65,11 +65,11 @@ jobs:
       - name: Launcher finds the binary under Node
         shell: bash
         run: |
-          mkdir -p t/node_modules/@msmid
-          cp -R dist/npm/wam t/node_modules/@msmid/wam
-          cp -R "dist/npm/${{ matrix.pkg }}" "t/node_modules/@msmid/${{ matrix.pkg }}"
-          chmod +x "t/node_modules/@msmid/${{ matrix.pkg }}/bin/${{ matrix.exe }}" || true
-          node t/node_modules/@msmid/wam/bin/wam.js --version
+          mkdir -p t/node_modules
+          cp -R dist/npm/addonvalet t/node_modules/addonvalet
+          cp -R "dist/npm/${{ matrix.pkg }}" "t/node_modules/${{ matrix.pkg }}"
+          chmod +x "t/node_modules/${{ matrix.pkg }}/bin/${{ matrix.exe }}" || true
+          node t/node_modules/addonvalet/bin/addonvalet.js --version
 
   publish:
     needs: smoke
@@ -91,8 +91,8 @@ jobs:
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
-          chmod +x dist/npm/wam-*/bin/wam || true
-          for dir in dist/npm/wam-*/ dist/npm/wam/; do
+          chmod +x dist/npm/addonvalet-*/bin/addonvalet || true
+          for dir in dist/npm/addonvalet-*/ dist/npm/addonvalet/; do
             npm publish "$dir" --access public --provenance
           done
       - name: GitHub Release

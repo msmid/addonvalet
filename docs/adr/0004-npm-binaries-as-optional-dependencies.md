@@ -1,6 +1,6 @@
 # npm ships compiled binaries as per-platform optional dependencies
 
-wam is distributed as Bun-compiled, self-contained binaries (60–82 MB each). On npm, the package `@msmid/wam` holds only a small Node launcher and lists one package per platform (`@msmid/wam-darwin-arm64`, `@msmid/wam-win32-x64`, ...) as `optionalDependencies`; each platform package declares `os` and `cpu`, so npm installs only the matching one. This is the pattern esbuild, Biome and others use.
+addonvalet is distributed as Bun-compiled, self-contained binaries (60–82 MB each). On npm, the package `addonvalet` holds only a small Node launcher and lists one package per platform (`addonvalet-darwin-arm64`, `addonvalet-win32-x64`, ...) as `optionalDependencies`; each platform package declares `os` and `cpu`, so npm installs only the matching one. This is the pattern esbuild, Biome and others use.
 
 ## Considered Options
 
@@ -12,4 +12,4 @@ wam is distributed as Bun-compiled, self-contained binaries (60–82 MB each). O
 
 - Installing with `--omit=optional` / `--no-optional` leaves no binary; the launcher says so.
 - Every release publishes seven packages, platform packages before the wrapper, all with the same version.
-- Node is needed only for the launcher; `WAM_BINARY` points the launcher at another binary for testing.
+- Node is needed only for the launcher; `ADDONVALET_BINARY` points the launcher at another binary for testing.
