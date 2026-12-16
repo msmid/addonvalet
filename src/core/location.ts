@@ -36,6 +36,46 @@ async function listGameFolders(wowDir: string): Promise<string[]> {
   return names.filter((n) => flavorFromGameFolder(n) !== undefined);
 }
 
+/** The given WoW folder, or the single install detection finds. */
+async function findWowDir(input: LocationInput): Promise<{ wowDir: string; detected?: DetectedInstall }> {
+  if (input.wowDir !== undefined) return { wowDir: resolve(input.wowDir) };
+  const installs = await (input.detect ?? detectInstalls)();
+  if (installs.length === 0) {
+    throw new LocationError("couldn't find World of Warcraft; pass --wow-dir <dir> or set ADV_WOW_DIR");
+  }
+  if (installs.length > 1) {
+    throw new LocationError(
+      `found several World of Warcraft installs (${installs.map((i) => i.wowDir).join(", ")}); pass --wow-dir to pick one`,
+    );
+  }
+  const detected = installs[0]!;
+  return { wowDir: resolve(detected.wowDir), detected };
+}
+
+/**
+ * Every AddOns folder a WoW folder holds, one per installed flavor with a known
+ * game folder, for switching between flavors (the TUI). `initial` is the index of
+ * `input.flavor`, else retail, else the first. With `addonsDir` there is only that one.
+ */
+export async function resolveLocations(input: LocationInput): Promise<{ locations: Location[]; initial: number }> {
+  if (input.addonsDir !== undefined || input.flavor !== undefined) {
+    const chosen = await resolveLocation(input);
+    if (chosen.wowDir === undefined) return { locations: [chosen], initial: 0 };
+  }
+  const { wowDir, detected } = await findWowDir(input);
+  const locations: Location[] = [];
+  for (const folder of (await listGameFolders(wowDir)).sort()) {
+    const flavor = flavorFromGameFolder(folder)!;
+    if (locations.some((l) => l.flavor === flavor)) continue;
+    locations.push({ addonsDir: join(wowDir, folder, "Interface", "AddOns"), flavor, wowDir, detected });
+  }
+  if (locations.length === 0) {
+    throw new LocationError(`no known game folders (${Object.values(GAME_FOLDER).join(", ")}) in ${wowDir}`);
+  }
+  const want = input.flavor ?? "retail";
+  return { locations, initial: Math.max(0, locations.findIndex((l) => l.flavor === want)) };
+}
+
 /**
  * Work out which AddOns folder and flavor a command acts on.
  *
@@ -56,23 +96,7 @@ export async function resolveLocation(input: LocationInput): Promise<Location> {
     return { addonsDir, flavor };
   }
 
-  let wowDirInput = input.wowDir;
-  let detected: DetectedInstall | undefined;
-  if (wowDirInput === undefined) {
-    const installs = await (input.detect ?? detectInstalls)();
-    if (installs.length === 0) {
-      throw new LocationError("couldn't find World of Warcraft; pass --wow-dir <dir> or set ADV_WOW_DIR");
-    }
-    if (installs.length > 1) {
-      throw new LocationError(
-        `found several World of Warcraft installs (${installs.map((i) => i.wowDir).join(", ")}); pass --wow-dir to pick one`,
-      );
-    }
-    detected = installs[0]!;
-    wowDirInput = detected.wowDir;
-  }
-
-  const wowDir = resolve(wowDirInput);
+  const { wowDir, detected } = await findWowDir(input);
   const found = await listGameFolders(wowDir);
   let flavor = input.flavor;
   if (!flavor) {

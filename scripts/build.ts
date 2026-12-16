@@ -16,6 +16,7 @@ import { chmod, copyFile, exists, mkdir, mkdtemp, readFile, rm, writeFile } from
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
+import type { BunPlugin } from "bun";
 import { zipSync } from "fflate";
 
 /** Product name: npm packages and release archives. */
@@ -72,12 +73,25 @@ interface Shared {
  * and a `bunfig.toml` `preload` run arbitrary code (checked with Bun 1.4.2). Turn every autoload off,
  * including the ones that are off by default today.
  */
-const COMPILE_FLAGS = [
-  "--no-compile-autoload-dotenv",
-  "--no-compile-autoload-bunfig",
-  "--no-compile-autoload-tsconfig",
-  "--no-compile-autoload-package-json",
-];
+const NO_AUTOLOAD = {
+  autoloadDotenv: false,
+  autoloadBunfig: false,
+  autoloadTsconfig: false,
+  autoloadPackageJson: false,
+} as const;
+
+/**
+ * Ink loads React DevTools only when DEV=true and the package is installed, but
+ * the bundler still has to resolve the import, and marking it external makes the
+ * binary fail at startup. Bundle an empty module in its place.
+ */
+const noReactDevtools: BunPlugin = {
+  name: "no-react-devtools",
+  setup(build) {
+    build.onResolve({ filter: /^react-devtools-core$/ }, () => ({ path: "react-devtools-core", namespace: "stub" }));
+    build.onLoad({ filter: /.*/, namespace: "stub" }, () => ({ contents: "export default {};", loader: "js" }));
+  },
+};
 
 function isHost(t: Target): boolean {
   return t.os === process.platform && t.cpu === process.arch;
@@ -109,7 +123,13 @@ async function buildPlatform(t: Target, { version, repository }: Shared): Promis
   const bin = join(dir, "bin", exeName(t));
   await mkdir(join(dir, "bin"), { recursive: true });
   console.log(`compiling ${t.bun}`);
-  await run([process.execPath, "build", "--compile", ...COMPILE_FLAGS, "--minify", `--target=${t.bun}`, "src/cli.ts", "--outfile", bin]);
+  const result = await Bun.build({
+    entrypoints: [join(ROOT, "src", "cli.ts")],
+    minify: true,
+    plugins: [noReactDevtools],
+    compile: { target: t.bun, outfile: bin, ...NO_AUTOLOAD },
+  });
+  if (!result.success) throw new AggregateError(result.logs, `compiling ${t.bun} failed`);
   if (t.os !== "win32") await chmod(bin, 0o755);
   if (isHost(t)) await checkIgnoresWorkingFolder(bin);
 

@@ -17,6 +17,8 @@ Output in `dist/` (ignored by git):
 
 Platforms: `darwin-arm64`, `darwin-x64`, `linux-x64`, `linux-arm64`, `win32-x64`, `win32-arm64`. The platform list is set in `scripts/build.ts`. Why this layout: [ADR-0004](adr/0004-npm-binaries-as-optional-dependencies.md).
 
+`scripts/build.ts` compiles with Bun's build API (`Bun.build` with `compile`) rather than the `bun build` command, for one reason: a plugin replaces `react-devtools-core` with an empty module. Ink (the interactive screen) imports it only when `DEV=true`, but the bundler must still resolve it, and leaving it external makes the binary fail at startup.
+
 The binaries are compiled with Bun's `.env`, `bunfig.toml`, `tsconfig.json` and `package.json` autoloading turned off: by default a compiled Bun binary reads `.env` and `bunfig.toml` from the folder it runs in, and a `bunfig.toml` `preload` runs code. The build runs the host binary in a folder holding both files and fails if either takes effect.
 
 Try a build without publishing:

@@ -1,6 +1,6 @@
 # Using the addonvalet CLI
 
-`addonvalet` installs and updates World of Warcraft addons from GitHub releases, WoWInterface and Tukui (ElvUI and Tukui). It is a prototype with six commands: `install`, `update`, `remove`, `adopt`, `list` and `where`.
+`addonvalet` installs and updates World of Warcraft addons from GitHub releases, WoWInterface and Tukui (ElvUI and Tukui). It is a prototype with six commands: `install`, `update`, `remove`, `adopt`, `list` and `where`, and an interactive screen that does the same from one view.
 
 ## Installing and running
 
@@ -65,6 +65,39 @@ adv install BigWigsMods/BigWigs --addons-dir ~/wow-test/AddOns --flavor retail
 Pass one of `--wow-dir` and `--addons-dir`, not both. See [WoW addon directories](../wow/addons-directories.md) for which game folder belongs to which flavor.
 
 ## Commands
+
+### `adv` (interactive screen)
+
+Run `adv` with no command in a terminal to open an interactive screen for the chosen WoW install. The location options (`--wow-dir`, `--addons-dir`, `--flavor`) work as for the commands; `--flavor` picks the flavor it opens on (default: retail). When `adv` isn't run in a terminal (piped, in a script), it prints the usage instead.
+
+```
+addonvalet   classic  retail   [tab] flavor
+/Applications/World of Warcraft/_retail_/Interface/AddOns
+
+  Bartender4 (wowinterface:11190)                    4.19.3   up to date  adopted
+› BigWigs (Boss Timers & Tools) (wowinterface:5086)  v431.1   → v432.0    adopted
+  Dominos (tullamods/Dominos)                        12.2.0   up to date  adopted
+  ElvUI (tukui:elvui)                                16.04    up to date  adopted
+8 folders not managed by addonvalet (DBM-Brawlers, DBM-Core, DBM-GUI, …): [a] adopt
+
+[↑↓] move  [u] update  [U] update all  [c] check  [i] install  [r] remove  [a] adopt  [q] quit
+```
+
+It lists the addons addonvalet manages in that flavor and checks them for updates when it opens.
+
+| Key | Does |
+|---|---|
+| `↑` `↓` (or `k` `j`), PgUp PgDn | Move the selection. |
+| `u` | Update the selected addon. |
+| `U` | Update every addon. |
+| `c` | Check for updates again. |
+| `i` | Install: type `owner/repo`, `wowi:<id>` or `tukui:<name>`, then Enter (Esc cancels). |
+| `r` | Remove the selected addon, after confirming with `y`. |
+| `a` | Adopt addons installed some other way (as `adv adopt`); the details are in `adv adopt --check`. |
+| Tab | Switch to the next flavor installed in the WoW folder. |
+| `q`, Esc | Quit (Ctrl-C also works). |
+
+Actions run one at a time; while one runs, only moving the selection works. The checks and safeguards are those of the commands below.
 
 ### `adv install <addon>...`
 

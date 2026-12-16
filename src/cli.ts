@@ -17,7 +17,7 @@ import { createJsonCache, defaultCacheDir } from "./core/cache.ts";
 import { type DetectedInstall, detectInstalls, inspectInstall, readBuildInfo } from "./core/detect.ts";
 import { FLAVORS, type Flavor, isFlavor } from "./core/flavor.ts";
 import { defaultStateDir, type InstallLayout } from "./core/install.ts";
-import { LocationError, resolveLocation } from "./core/location.ts";
+import { LocationError, type LocationInput, resolveLocation } from "./core/location.ts";
 import { type Manifest, readManifest } from "./core/manifest.ts";
 import { createGitHubSource } from "./sources/github.ts";
 import { routeInput } from "./sources/route.ts";
@@ -28,6 +28,7 @@ import { createWowiSource } from "./sources/wowinterface.ts";
 const USAGE = `adv: addonvalet, a World of Warcraft addon manager (prototype)
 
 Usage:
+  adv [options]                      Open the interactive screen (in a terminal)
   adv install <addon>... [options]   Install or update addons
   adv update [<addon>...] [options]  Update installed addons (all when none named)
   adv remove <addon>... [options]    Delete installed addons and forget them
@@ -74,15 +75,22 @@ interface LocationFlags {
 }
 
 /** Flags win over environment variables; a flag for one folder kind ignores the env var for the other. */
-async function locate(flags: LocationFlags): Promise<{ layout: InstallLayout; flavor: Flavor }> {
+function locationInput(flags: LocationFlags): LocationInput {
   if (flags.flavor !== undefined && !isFlavor(flags.flavor)) {
     throw new UsageError(`unknown flavor "${flags.flavor}"; expected one of ${FLAVORS.join(", ")}`);
   }
   const anyFlag = flags["wow-dir"] !== undefined || flags["addons-dir"] !== undefined;
-  const wowDir = anyFlag ? flags["wow-dir"] : process.env.ADV_WOW_DIR || undefined;
-  const addonsDir = anyFlag ? flags["addons-dir"] : process.env.ADV_ADDONS_DIR || undefined;
+  return {
+    wowDir: anyFlag ? flags["wow-dir"] : process.env.ADV_WOW_DIR || undefined,
+    addonsDir: anyFlag ? flags["addons-dir"] : process.env.ADV_ADDONS_DIR || undefined,
+    flavor: flags.flavor as Flavor | undefined,
+  };
+}
+
+async function locate(flags: LocationFlags): Promise<{ layout: InstallLayout; flavor: Flavor }> {
+  const input = locationInput(flags);
   try {
-    const loc = await resolveLocation({ wowDir, addonsDir, flavor: flags.flavor });
+    const loc = await resolveLocation(input);
     return { layout: { addonsDir: loc.addonsDir, stateDir: defaultStateDir(loc.addonsDir) }, flavor: loc.flavor };
   } catch (err) {
     if (err instanceof LocationError) throw new UsageError(err.message);
@@ -276,6 +284,16 @@ async function main(argv: string[]): Promise<number> {
   if (values.version) {
     console.log(pkg.version);
     return 0;
+  }
+  if (!command && !values.help && process.stdin.isTTY && process.stdout.isTTY) {
+    // Loaded only here, so the plain commands don't pay for React and Ink.
+    const { runTui } = await import("./tui/index.tsx");
+    try {
+      return await runTui(locationInput(values), makeSources(values));
+    } catch (err) {
+      if (err instanceof LocationError) throw new UsageError(err.message);
+      throw err;
+    }
   }
   if (values.help || !command) {
     process.stdout.write(USAGE);

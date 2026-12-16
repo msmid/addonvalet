@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { LocationError, resolveLocation } from "../src/core/location.ts";
+import { LocationError, resolveLocation, resolveLocations } from "../src/core/location.ts";
 
 let wow: string;
 beforeEach(async () => {
@@ -98,5 +98,41 @@ describe("resolveLocation without a folder", () => {
     await mkdir(join(wow, "_retail_"));
     await resolveLocation({ wowDir: wow, flavor: "retail", detect });
     await resolveLocation({ addonsDir: join(wow, "_retail_", "Interface", "AddOns"), detect });
+  });
+});
+
+describe("resolveLocations (TUI)", () => {
+  test("lists every installed flavor and starts on retail", async () => {
+    await mkdir(join(wow, "_classic_era_"));
+    await mkdir(join(wow, "_retail_"));
+    await mkdir(join(wow, "Data"));
+    const { locations, initial } = await resolveLocations({ wowDir: wow });
+    expect(locations.map((l) => [l.flavor, l.addonsDir])).toEqual([
+      ["classic", join(wow, "_classic_era_", "Interface", "AddOns")],
+      ["retail", join(wow, "_retail_", "Interface", "AddOns")],
+    ]);
+    expect(locations[initial]!.flavor).toBe("retail");
+  });
+
+  test("starts on the requested flavor, and refuses one that isn't installed", async () => {
+    await mkdir(join(wow, "_classic_era_"));
+    await mkdir(join(wow, "_retail_"));
+    const { locations, initial } = await resolveLocations({ wowDir: wow, flavor: "classic" });
+    expect(locations[initial]!.flavor).toBe("classic");
+    await expect(resolveLocations({ wowDir: wow, flavor: "mists" })).rejects.toThrow(LocationError);
+  });
+
+  test("with an AddOns folder there is only that one", async () => {
+    const addonsDir = join(wow, "_retail_", "Interface", "AddOns");
+    await mkdir(addonsDir, { recursive: true });
+    expect(await resolveLocations({ addonsDir })).toEqual({ locations: [{ addonsDir, flavor: "retail" }], initial: 0 });
+  });
+
+  test("uses detection like the commands do", async () => {
+    await mkdir(join(wow, "_retail_"));
+    const detect = async () => [{ wowDir: wow, gameFolders: [{ folder: "_retail_", flavor: "retail" as const }], via: "test" }];
+    const { locations } = await resolveLocations({ detect });
+    expect(locations.map((l) => l.flavor)).toEqual(["retail"]);
+    await expect(resolveLocations({ detect: async () => [] })).rejects.toThrow(/couldn't find World of Warcraft/);
   });
 });
