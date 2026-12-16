@@ -6,7 +6,7 @@
  *
  * Output in dist/:
  *   npm/addonvalet/             wrapper package: Node launcher + optionalDependencies
- *   npm/addonvalet-<os>-<arch>/ one package per platform with the compiled binary
+ *   npm/@addonvalet/<os>-<arch>/ one package per platform with the compiled binary
  *   release/                    addonvalet-<version>-<os>-<arch>.tar.gz|.zip and SHA256SUMS
  *
  * Nothing is published; see docs/release.md.
@@ -23,6 +23,11 @@ import { zipSync } from "fflate";
 export const PACKAGE = "addonvalet";
 /** Command name: the binary and the launcher. */
 export const COMMAND = "adv";
+/**
+ * npm scope of the platform packages (@addonvalet/darwin-arm64, ...). Unscoped
+ * addonvalet-<os>-<arch> names tripped npm's spam detection on the first release.
+ */
+export const PLATFORM_SCOPE = "@addonvalet";
 
 /** npm's os/cpu names, and Bun's compile target for each. */
 export const TARGETS = [
@@ -41,6 +46,10 @@ const DIST = join(ROOT, "dist");
 
 function exeName(t: Target): string {
   return t.os === "win32" ? `${COMMAND}.exe` : COMMAND;
+}
+
+function platformPackage(t: Target): string {
+  return `${PLATFORM_SCOPE}/${platformId(t)}`;
 }
 
 function platformId(t: Target): string {
@@ -119,7 +128,7 @@ export async function checkIgnoresWorkingFolder(bin: string): Promise<void> {
 }
 
 async function buildPlatform(t: Target, { version, repository }: Shared): Promise<string> {
-  const dir = join(DIST, "npm", `${PACKAGE}-${platformId(t)}`);
+  const dir = join(DIST, "npm", platformPackage(t));
   const bin = join(dir, "bin", exeName(t));
   await mkdir(join(dir, "bin"), { recursive: true });
   console.log(`compiling ${t.bun}`);
@@ -135,7 +144,7 @@ async function buildPlatform(t: Target, { version, repository }: Shared): Promis
 
   await copyFile(join(ROOT, "LICENSE"), join(dir, "LICENSE"));
   await writeJson(join(dir, "package.json"), {
-    name: `${PACKAGE}-${platformId(t)}`,
+    name: platformPackage(t),
     version,
     description: `${PACKAGE} binary for ${platformId(t)}`,
     license: "MIT",
@@ -153,7 +162,8 @@ async function buildWrapper({ version, repository }: Shared, targets: readonly T
   const launcherPath = `bin/${COMMAND}.js`;
   await mkdir(join(dir, "bin"), { recursive: true });
   const launcher = (await readFile(join(ROOT, "npm", "launcher.js"), "utf8"))
-    .replaceAll("__ADV_PLATFORMS__", JSON.stringify(TARGETS.map(platformId)));
+    .replaceAll("__ADV_PLATFORMS__", JSON.stringify(TARGETS.map(platformId)))
+    .replaceAll("__ADV_PLATFORM_SCOPE__", JSON.stringify(PLATFORM_SCOPE));
   if (/__ADV_[A-Z_]+__/.test(launcher)) throw new Error("launcher.js still has an unfilled placeholder");
   await writeFile(join(dir, launcherPath), launcher);
   await chmod(join(dir, launcherPath), 0o755);
@@ -170,7 +180,7 @@ async function buildWrapper({ version, repository }: Shared, targets: readonly T
     files: ["bin", "README.md", "LICENSE"],
     engines: { node: ">=18" },
     // Always every platform, even for a --current build: the wrapper must not depend on where it was built.
-    optionalDependencies: Object.fromEntries(TARGETS.map((t) => [`${PACKAGE}-${platformId(t)}`, version])),
+    optionalDependencies: Object.fromEntries(TARGETS.map((t) => [platformPackage(t), version])),
   });
   if (targets.length < TARGETS.length) {
     console.log("note: wrapper lists all platforms, but only some were built");

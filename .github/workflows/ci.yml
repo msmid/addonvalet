@@ -28,7 +28,7 @@ jobs:
       - name: Binary and launcher run
         shell: bash
         run: |
-          bin=$(ls dist/npm/addonvalet-*/bin/adv*)
+          bin=$(ls dist/npm/@addonvalet/*/bin/adv*)
           "$bin" --version
           "$bin" --help > /dev/null
           ADV_BINARY="$bin" node dist/npm/addonvalet/bin/adv.js --version

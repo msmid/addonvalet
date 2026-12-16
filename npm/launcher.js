@@ -9,6 +9,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 
 const PLATFORMS = __ADV_PLATFORMS__;
+const SCOPE = __ADV_PLATFORM_SCOPE__;
 
 function fail(message) {
   process.stderr.write(`adv: ${message}\n`);
@@ -23,10 +24,10 @@ function binaryPath() {
     fail(`no build for ${platform}. Supported: ${PLATFORMS.join(", ")}.`);
   }
   try {
-    return require.resolve(`addonvalet-${platform}/bin/${exe}`);
+    return require.resolve(`${SCOPE}/${platform}/bin/${exe}`);
   } catch {
     fail(
-      `the binary package addonvalet-${platform} is missing. ` +
+      `the binary package ${SCOPE}/${platform} is missing. ` +
         "It is an optional dependency; reinstall without --omit=optional / --no-optional.",
     );
   }

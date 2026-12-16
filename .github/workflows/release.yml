@@ -40,12 +40,12 @@ jobs:
       fail-fast: true
       matrix:
         include:
-          - { os: ubuntu-latest, pkg: addonvalet-linux-x64, exe: adv }
-          - { os: ubuntu-24.04-arm, pkg: addonvalet-linux-arm64, exe: adv }
-          - { os: macos-latest, pkg: addonvalet-darwin-arm64, exe: adv }
-          - { os: macos-15-intel, pkg: addonvalet-darwin-x64, exe: adv }
-          - { os: windows-latest, pkg: addonvalet-win32-x64, exe: adv.exe }
-          - { os: windows-11-arm, pkg: addonvalet-win32-arm64, exe: adv.exe }
+          - { os: ubuntu-latest, pkg: "@addonvalet/linux-x64", exe: adv }
+          - { os: ubuntu-24.04-arm, pkg: "@addonvalet/linux-arm64", exe: adv }
+          - { os: macos-latest, pkg: "@addonvalet/darwin-arm64", exe: adv }
+          - { os: macos-15-intel, pkg: "@addonvalet/darwin-x64", exe: adv }
+          - { os: windows-latest, pkg: "@addonvalet/win32-x64", exe: adv.exe }
+          - { os: windows-11-arm, pkg: "@addonvalet/win32-arm64", exe: adv.exe }
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/download-artifact@v8
@@ -67,6 +67,7 @@ jobs:
         run: |
           mkdir -p t/node_modules
           cp -R dist/npm/addonvalet t/node_modules/addonvalet
+          mkdir -p t/node_modules/@addonvalet
           cp -R "dist/npm/${{ matrix.pkg }}" "t/node_modules/${{ matrix.pkg }}"
           chmod +x "t/node_modules/${{ matrix.pkg }}/bin/${{ matrix.exe }}" || true
           node t/node_modules/addonvalet/bin/adv.js --version
@@ -90,10 +91,16 @@ jobs:
       - name: Publish to npm (platform packages first, then the wrapper)
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        # Skips versions already on npm, so a rerun after a partial publish finishes the job.
         run: |
-          chmod +x dist/npm/addonvalet-*/bin/adv || true
-          for dir in dist/npm/addonvalet-*/ dist/npm/addonvalet/; do
-            npm publish "$dir" --access public --provenance
+          chmod +x dist/npm/@addonvalet/*/bin/adv || true
+          for dir in dist/npm/@addonvalet/*/ dist/npm/addonvalet/; do
+            spec=$(node -p "const p = require('./$dir/package.json'); p.name + '@' + p.version")
+            if npm view "$spec" version > /dev/null 2>&1; then
+              echo "$spec is already on npm; skipping"
+            else
+              npm publish "$dir" --access public --provenance
+            fi
           done
       - name: GitHub Release
         env:

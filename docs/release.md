@@ -12,7 +12,7 @@ Output in `dist/` (ignored by git):
 | Path | What |
 |---|---|
 | `dist/npm/addonvalet/` | `addonvalet`: the Node launcher (`bin/adv.js`), README, and `optionalDependencies` on every platform package |
-| `dist/npm/addonvalet-<os>-<arch>/` | `addonvalet-<os>-<arch>`: the compiled binary in `bin/`, with `os`/`cpu` set so npm installs only the matching one |
+| `dist/npm/@addonvalet/<os>-<arch>/` | `@addonvalet/<os>-<arch>`: the compiled binary in `bin/`, with `os`/`cpu` set so npm installs only the matching one |
 | `dist/release/` | `addonvalet-<version>-<os>-<arch>.tar.gz` (`.zip` for Windows) and `SHA256SUMS`, for GitHub Releases |
 
 Platforms: `darwin-arm64`, `darwin-x64`, `linux-x64`, `linux-arm64`, `win32-x64`, `win32-arm64`. The platform list is set in `scripts/build.ts`. Why this layout: [ADR-0004](adr/0004-npm-binaries-as-optional-dependencies.md).
@@ -24,8 +24,8 @@ The binaries are compiled with Bun's `.env`, `bunfig.toml`, `tsconfig.json` and 
 Try a build without publishing:
 
 ```sh
-dist/npm/addonvalet-darwin-arm64/bin/adv --version
-ADV_BINARY=dist/npm/addonvalet-darwin-arm64/bin/adv node dist/npm/addonvalet/bin/adv.js where
+dist/npm/@addonvalet/darwin-arm64/bin/adv --version
+ADV_BINARY=dist/npm/@addonvalet/darwin-arm64/bin/adv node dist/npm/addonvalet/bin/adv.js where
 ```
 
 ## Release
@@ -39,7 +39,7 @@ The version lives in `package.json`. To release:
 
 1. checks the tag matches `package.json`, typechecks, tests and builds all platforms;
 2. runs every binary on its own OS (`--version`, `--help`) and runs the launcher under Node 22;
-3. publishes the six platform packages, then `addonvalet`, with `--access public --provenance`;
+3. publishes the six platform packages, then `addonvalet`, with `--access public --provenance`, skipping any version already on npm, so rerunning the job after a partial publish finishes it;
 4. creates a GitHub Release with the archives and `SHA256SUMS`.
 
 `ci.yml` typechecks and tests on Linux, macOS and Windows for every push to `main` and every pull request, and checks that all platforms build.
@@ -48,7 +48,7 @@ The version lives in `package.json`. To release:
 
 - **GitHub repository.** [msmid/addonvalet](https://github.com/msmid/addonvalet). `repository` in `package.json` must name it: the build copies it into every package, and npm provenance refuses to publish without a matching one.
 - **Runners.** The smoke tests use `ubuntu-24.04-arm` and `windows-11-arm`, which are free for public repositories only; on a private repository, drop those two rows or use paid larger runners. `macos-15-intel` covers Intel Macs.
-- **npm.** The first publish claims the names `addonvalet` and `addonvalet-<os>-<arch>` for the npm account that publishes (they were free on 2026-12-16). Create an npm access token that can publish, store it as the `NPM_TOKEN` secret of a GitHub environment named `release`, and require approval on that environment if you want a manual gate before publishing. After the first release, npm's trusted publishing (OIDC from GitHub Actions) can replace the token; it is configured per package on npmjs.com.
+- **npm.** `addonvalet` is an unscoped package; the platform packages are published under the `@addonvalet` npm organization, which the publishing account must belong to. Create an npm access token that can publish to both, store it as the `NPM_TOKEN` secret of a GitHub environment named `release`, and require approval on that environment if you want a manual gate before publishing. After the first release, npm's trusted publishing (OIDC from GitHub Actions) can replace the token; it is configured per package on npmjs.com.
 
 ## Not done yet
 
