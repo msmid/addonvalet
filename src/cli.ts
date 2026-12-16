@@ -14,7 +14,14 @@ import {
 import pkg from "../package.json" with { type: "json" };
 import { type AdoptedAddon, adoptAddons, type UnmatchedAddon, unmanagedFolderNames } from "./core/adopt.ts";
 import { createJsonCache, defaultCacheDir } from "./core/cache.ts";
-import { type DetectedInstall, detectInstalls, inspectInstall, readBuildInfo } from "./core/detect.ts";
+import {
+  type DetectedInstall,
+  REGISTRY_SOURCE,
+  candidates,
+  detectInstalls,
+  inspectInstall,
+  readBuildInfo,
+} from "./core/detect.ts";
 import { FLAVORS, type Flavor, isFlavor } from "./core/flavor.ts";
 import { defaultStateDir, type InstallLayout } from "./core/install.ts";
 import { LocationError, type LocationInput, resolveLocation } from "./core/location.ts";
@@ -246,7 +253,13 @@ async function where(values: LocationFlags & { json?: boolean }): Promise<number
   if (addonsDirArg !== undefined) {
     console.log(`AddOns folder given by ${values["addons-dir"] !== undefined ? "--addons-dir" : "ADV_ADDONS_DIR"}`);
   } else if (installs.length === 0) {
-    console.log("No World of Warcraft install found.");
+    console.log("No World of Warcraft install found. Looked in:");
+    const places = await candidates();
+    for (const c of places) console.log(`  ${c.path}  (${c.via})`);
+    if (process.platform === "win32" && !places.some((c) => c.via === "registry")) {
+      console.log(`  (the registry has no ${REGISTRY_SOURCE})`);
+    }
+    console.log("Give the folder with --wow-dir <dir> or the ADV_WOW_DIR environment variable.");
   }
   installs.forEach((install, n) => {
     console.log(`WoW folder:   ${install.wowDir}  (${install.via})`);
@@ -297,6 +310,15 @@ async function main(argv: string[]): Promise<number> {
   }
   if (values.help || !command) {
     process.stdout.write(USAGE);
+    if (!command && !values.help && (process.stdin.isTTY || process.stdout.isTTY)) {
+      const notTerminal = [!process.stdin.isTTY && "input", !process.stdout.isTTY && "output"].filter(Boolean).join(" and ");
+      console.error(`\n(The interactive screen needs a terminal, but this ${notTerminal} isn't one.)`);
+      // Git Bash's mintty window connects programs through pipes, not a Windows console.
+      if (process.platform === "win32" && process.env.MSYSTEM) {
+        console.error("(In Git Bash, start it with `winpty adv.cmd`, or `winpty ./adv.exe` for the downloaded binary,");
+        console.error(" or use Windows Terminal or PowerShell.)");
+      }
+    }
     return command || values.help ? 0 : 2;
   }
   const print = (text: string) => {

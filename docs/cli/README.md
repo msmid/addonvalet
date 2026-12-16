@@ -86,6 +86,8 @@ Pass one of `--wow-dir` and `--addons-dir`, not both. See [WoW addon directories
 
 Run `adv` with no command in a terminal to open an interactive screen for the chosen WoW install. The location options (`--wow-dir`, `--addons-dir`, `--flavor`) work as for the commands; `--flavor` picks the flavor it opens on (default: retail). When `adv` isn't run in a terminal (piped, in a script), it prints the usage instead.
 
+Git Bash's own window (mintty) isn't a Windows console as far as programs can tell, so there `adv` prints the usage too. Start it through winpty, which comes with Git for Windows: `winpty adv.cmd` when installed with npm, `winpty ./adv.exe` for the downloaded binary. Git Bash inside Windows Terminal, PowerShell and cmd are real consoles and need nothing extra.
+
 ```
 addonvalet   classic  retail   [tab] flavor
 /Applications/World of Warcraft/_retail_/Interface/AddOns

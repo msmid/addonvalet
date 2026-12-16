@@ -60,7 +60,8 @@ export function systemDetectEnv(): DetectEnv {
   };
 }
 
-interface Candidate {
+/** A folder detection looks in. */
+export interface Candidate {
   path: string;
   via: string;
 }
@@ -73,8 +74,11 @@ function inPrefix(prefix: string, via: string): Candidate[] {
   ];
 }
 
-/** Places to look, most specific first. Globbed folders (`*`) are expanded by listing. */
-async function candidates(env: DetectEnv): Promise<Candidate[]> {
+/** The registry value detection reads on Windows, for messages. */
+export const REGISTRY_SOURCE = `${REGISTRY_KEY} → InstallPath`;
+
+/** Places to look, most specific first; also what `adv where` lists when it finds nothing. */
+export async function candidates(env: DetectEnv = systemDetectEnv()): Promise<Candidate[]> {
   const out: Candidate[] = [];
   if (env.platform === "darwin") {
     out.push({ path: "/Applications/World of Warcraft", via: "default location" });
