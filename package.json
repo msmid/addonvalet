@@ -10,6 +10,8 @@
   },
   "scripts": {
     "adv": "bun run src/cli.ts",
+    "demo": "bun run scripts/demo.ts",
+    "demo:clean": "bun run scripts/demo.ts --clean",
     "test": "bun test",
     "typecheck": "tsc --noEmit",
     "build": "bun run scripts/build.ts --current",

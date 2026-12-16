@@ -22,6 +22,22 @@ bun run src/cli.ts --help   # or: bun run adv --help
 
 The command is `adv`; the examples below use it.
 
+### Trying it without World of Warcraft
+
+addonvalet needs only the folder layout, not the game. `bun run demo` builds a fake WoW folder in `~/wow-addonvalet-test` (or `--dir <folder>`) with `_retail_` and `_classic_era_`, and installs real addons from GitHub, WoWInterface and Tukui into it: some managed, one recorded as outdated so `update` has work, and some on disk only so `adopt` has something to match (DBM, which it can't match, included). Point addonvalet at it:
+
+```sh
+bun run demo
+export ADV_WOW_DIR=~/wow-addonvalet-test
+bun run adv                  # interactive screen
+bun run adv update --check
+bun run adv adopt --check
+```
+
+Running `bun run demo` again starts over. `bun run demo:clean` deletes the folder; afterwards run `unset ADV_WOW_DIR`. Both delete the folder only if the demo made it (it leaves a `.addonvalet-demo` file there), and both take `-- --dir <folder>`. The download cache (see [Cache](#cache)) is shared with normal use and stays.
+
+On a machine where WoW is installed, leaving out `ADV_WOW_DIR` makes addonvalet use the real install; `adv where` shows which one it picked.
+
 ## Choosing where addons go
 
 Every command acts on one flavor's `Interface/AddOns` folder. addonvalet finds it in this order:
