@@ -108,10 +108,16 @@ describe("resolveLocations (TUI)", () => {
     await mkdir(join(wow, "Data"));
     const { locations, initial } = await resolveLocations({ wowDir: wow });
     expect(locations.map((l) => [l.flavor, l.addonsDir])).toEqual([
-      ["classic", join(wow, "_classic_era_", "Interface", "AddOns")],
       ["retail", join(wow, "_retail_", "Interface", "AddOns")],
+      ["classic", join(wow, "_classic_era_", "Interface", "AddOns")],
     ]);
     expect(locations[initial]!.flavor).toBe("retail");
+  });
+
+  test("orders tabs retail first, then the Classic flavors by age", async () => {
+    for (const f of ["_forever_", "_classic_", "_retail_", "_anniversary_", "_classic_era_"]) await mkdir(join(wow, f));
+    const { locations } = await resolveLocations({ wowDir: wow });
+    expect(locations.map((l) => l.flavor)).toEqual(["retail", "classic", "bcc", "mists", "forever"]);
   });
 
   test("starts on the requested flavor, and refuses one that isn't installed", async () => {

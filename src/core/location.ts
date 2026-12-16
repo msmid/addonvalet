@@ -1,7 +1,7 @@
 import { readdir } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { type DetectedInstall, detectInstalls } from "./detect.ts";
-import { type Flavor, GAME_FOLDER, flavorFromPath, flavorFromGameFolder } from "./flavor.ts";
+import { FLAVORS, type Flavor, GAME_FOLDER, flavorFromPath, flavorFromGameFolder } from "./flavor.ts";
 
 export interface LocationInput {
   /** The WoW install folder, containing `_retail_`, `_classic_era_`, ... */
@@ -54,7 +54,7 @@ async function findWowDir(input: LocationInput): Promise<{ wowDir: string; detec
 
 /**
  * Every AddOns folder a WoW folder holds, one per installed flavor with a known
- * game folder, for switching between flavors (the TUI). `initial` is the index of
+ * game folder, in FLAVORS order, for switching between flavors (the TUI). `initial` is the index of
  * `input.flavor`, else retail, else the first. With `addonsDir` there is only that one.
  */
 export async function resolveLocations(input: LocationInput): Promise<{ locations: Location[]; initial: number }> {
@@ -69,6 +69,8 @@ export async function resolveLocations(input: LocationInput): Promise<{ location
     if (locations.some((l) => l.flavor === flavor)) continue;
     locations.push({ addonsDir: join(wowDir, folder, "Interface", "AddOns"), flavor, wowDir, detected });
   }
+  // FLAVORS order: retail first, then the Classic flavors by age.
+  locations.sort((a, b) => FLAVORS.indexOf(a.flavor) - FLAVORS.indexOf(b.flavor));
   if (locations.length === 0) {
     throw new LocationError(`no known game folders (${Object.values(GAME_FOLDER).join(", ")}) in ${wowDir}`);
   }

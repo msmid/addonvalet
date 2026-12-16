@@ -89,7 +89,7 @@ Run `adv` with no command in a terminal to open an interactive screen for the ch
 Git Bash's own window (mintty) isn't a Windows console as far as programs can tell, so there `adv` prints the usage too. Start it through winpty, which comes with Git for Windows: `winpty adv.cmd` when installed with npm, `winpty ./adv.exe` for the downloaded binary. Git Bash inside Windows Terminal, PowerShell and cmd are real consoles and need nothing extra.
 
 ```
-addonvalet   classic  retail   [tab] flavor
+addonvalet   retail  classic   [tab] flavor
 /Applications/World of Warcraft/_retail_/Interface/AddOns
 
   Bartender4 (wowinterface:11190)                    4.19.3   up to date  adopted
@@ -112,7 +112,7 @@ It lists the addons addonvalet manages in that flavor and checks them for update
 | `i` | Install: type `owner/repo`, `wowi:<id>` or `tukui:<name>`, then Enter (Esc cancels). |
 | `r` | Remove the selected addon, after confirming with `y`. |
 | `a` | Adopt addons installed some other way (as `adv adopt`); the details are in `adv adopt --check`. |
-| Tab | Switch to the next flavor installed in the WoW folder. |
+| Tab | Switch to the next flavor installed in the WoW folder (retail first, then the Classic flavors by age). |
 | `q`, Esc | Quit (Ctrl-C also works). |
 
 Actions run one at a time; while one runs, only moving the selection works. The checks and safeguards are those of the commands below.
