@@ -40,12 +40,12 @@ jobs:
       fail-fast: true
       matrix:
         include:
-          - { os: ubuntu-latest, pkg: addonvalet-linux-x64, exe: addonvalet }
-          - { os: ubuntu-24.04-arm, pkg: addonvalet-linux-arm64, exe: addonvalet }
-          - { os: macos-latest, pkg: addonvalet-darwin-arm64, exe: addonvalet }
-          - { os: macos-15-intel, pkg: addonvalet-darwin-x64, exe: addonvalet }
-          - { os: windows-latest, pkg: addonvalet-win32-x64, exe: addonvalet.exe }
-          - { os: windows-11-arm, pkg: addonvalet-win32-arm64, exe: addonvalet.exe }
+          - { os: ubuntu-latest, pkg: addonvalet-linux-x64, exe: adv }
+          - { os: ubuntu-24.04-arm, pkg: addonvalet-linux-arm64, exe: adv }
+          - { os: macos-latest, pkg: addonvalet-darwin-arm64, exe: adv }
+          - { os: macos-15-intel, pkg: addonvalet-darwin-x64, exe: adv }
+          - { os: windows-latest, pkg: addonvalet-win32-x64, exe: adv.exe }
+          - { os: windows-11-arm, pkg: addonvalet-win32-arm64, exe: adv.exe }
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/download-artifact@v4
@@ -69,7 +69,7 @@ jobs:
           cp -R dist/npm/addonvalet t/node_modules/addonvalet
           cp -R "dist/npm/${{ matrix.pkg }}" "t/node_modules/${{ matrix.pkg }}"
           chmod +x "t/node_modules/${{ matrix.pkg }}/bin/${{ matrix.exe }}" || true
-          node t/node_modules/addonvalet/bin/addonvalet.js --version
+          node t/node_modules/addonvalet/bin/adv.js --version
 
   publish:
     needs: smoke
@@ -91,7 +91,7 @@ jobs:
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
-          chmod +x dist/npm/addonvalet-*/bin/addonvalet || true
+          chmod +x dist/npm/addonvalet-*/bin/adv || true
           for dir in dist/npm/addonvalet-*/ dist/npm/addonvalet/; do
             npm publish "$dir" --access public --provenance
           done

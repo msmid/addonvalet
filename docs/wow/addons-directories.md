@@ -75,10 +75,10 @@ Checked on a real macOS install only (2026-12-14). The Windows registry lookup a
 
 ## Checking an install
 
-`addonvalet where` shows what addonvalet found. By hand:
+`adv where` shows what addonvalet found. By hand:
 
 ```sh
 ls "/Applications/World of Warcraft"
 ```
 
-`.build.info` names the installed products and their builds. It is a pipe-separated table whose header names the columns (`Branch!STRING:0|Active!DEC:1|...|Version!STRING:0|Product!STRING:0`); `addonvalet where` prints its `Product` and `Version` columns. Its product codes (such as `wow`, `wow_classic`, `wow_classic_era`) are the authoritative link between game folders and products; addonvalet could match on them instead of folder names in future.
+`.build.info` names the installed products and their builds. It is a pipe-separated table whose header names the columns (`Branch!STRING:0|Active!DEC:1|...|Version!STRING:0|Product!STRING:0`); `adv where` prints its `Product` and `Version` columns. Its product codes (such as `wow`, `wow_classic`, `wow_classic_era`) are the authoritative link between game folders and products; addonvalet could match on them instead of folder names in future.

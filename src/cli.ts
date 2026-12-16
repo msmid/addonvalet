@@ -24,14 +24,14 @@ import { CHANNEL, type Source, type VerifiedBy } from "./sources/source.ts";
 import { createTukuiSource } from "./sources/tukui.ts";
 import { createWowiSource } from "./sources/wowinterface.ts";
 
-const USAGE = `addonvalet: World of Warcraft addon manager (prototype)
+const USAGE = `adv: addonvalet, a World of Warcraft addon manager (prototype)
 
 Usage:
-  addonvalet install <addon>... [options]   Install or update addons
-  addonvalet update [<addon>...] [options]  Update installed addons (all when none named)
-  addonvalet remove <addon>... [options]    Delete installed addons and forget them
-  addonvalet list [options]                 List addons addonvalet installed
-  addonvalet where [options]                Show the WoW install and AddOns folder addonvalet uses
+  adv install <addon>... [options]   Install or update addons
+  adv update [<addon>...] [options]  Update installed addons (all when none named)
+  adv remove <addon>... [options]    Delete installed addons and forget them
+  adv list [options]                 List addons addonvalet installed
+  adv where [options]                Show the WoW install and AddOns folder addonvalet uses
 
 For update and remove, an addon can also be named by its repo name or title
 as shown by list (e.g. BigWigs, Bartender4, elvui).
@@ -42,12 +42,12 @@ Addons:
   wowinterface:<id>, wowi:<id>, or page URL   WoWInterface
 
 Options:
-  --wow-dir <dir>     The World of Warcraft install folder (or ADDONVALET_WOW_DIR);
+  --wow-dir <dir>     The World of Warcraft install folder (or ADV_WOW_DIR);
                       found automatically when neither folder option is given
   --flavor <name>     ${FLAVORS.join(" | ")}
                       Optional when the install has a single game folder
   --addons-dir <dir>  Use this Interface/AddOns folder instead of the one in
-                      --wow-dir (or ADDONVALET_ADDONS_DIR); flavor guessed from the path
+                      --wow-dir (or ADV_ADDONS_DIR); flavor guessed from the path
   --pre               Allow prereleases (update: switch named addons to prereleases)
   --force             Reinstall even if already at the latest version
   --check             update: only show which addons have a newer version
@@ -56,10 +56,10 @@ Options:
   -v, --version       Print the version
 
 Environment:
-  ADDONVALET_WOW_DIR     Default for --wow-dir
-  ADDONVALET_ADDONS_DIR  Default for --addons-dir
-  ADDONVALET_CACHE_DIR   Where catalogs are cached (default: the system cache folder)
-  GITHUB_TOKEN           Personal access token; raises the GitHub limit from 60 to 5000 requests/hour
+  ADV_WOW_DIR         Default for --wow-dir
+  ADV_ADDONS_DIR      Default for --addons-dir
+  ADV_CACHE_DIR       Where catalogs are cached (default: the system cache folder)
+  GITHUB_TOKEN        Personal access token; raises the GitHub limit from 60 to 5000 requests/hour
 `;
 
 class UsageError extends Error {}
@@ -76,8 +76,8 @@ async function locate(flags: LocationFlags): Promise<{ layout: InstallLayout; fl
     throw new UsageError(`unknown flavor "${flags.flavor}"; expected one of ${FLAVORS.join(", ")}`);
   }
   const anyFlag = flags["wow-dir"] !== undefined || flags["addons-dir"] !== undefined;
-  const wowDir = anyFlag ? flags["wow-dir"] : process.env.ADDONVALET_WOW_DIR || undefined;
-  const addonsDir = anyFlag ? flags["addons-dir"] : process.env.ADDONVALET_ADDONS_DIR || undefined;
+  const wowDir = anyFlag ? flags["wow-dir"] : process.env.ADV_WOW_DIR || undefined;
+  const addonsDir = anyFlag ? flags["addons-dir"] : process.env.ADV_ADDONS_DIR || undefined;
   try {
     const loc = await resolveLocation({ wowDir, addonsDir, flavor: flags.flavor });
     return { layout: { addonsDir: loc.addonsDir, stateDir: defaultStateDir(loc.addonsDir) }, flavor: loc.flavor };
@@ -130,7 +130,7 @@ interface CliValues {
 
 /** All sources, sharing one cache. Prefixed sources first: GitHub also claims bare owner/repo. */
 function makeSources(values: CliValues): Source[] {
-  const cache = createJsonCache({ dir: process.env.ADDONVALET_CACHE_DIR || defaultCacheDir(), refresh: values.refresh });
+  const cache = createJsonCache({ dir: process.env.ADV_CACHE_DIR || defaultCacheDir(), refresh: values.refresh });
   return [
     createTukuiSource(),
     createWowiSource({ cache }),
@@ -151,7 +151,7 @@ function resolveNames(
     if (found.length === 1) {
       if (!keys.includes(found[0]!)) keys.push(found[0]!);
     } else if (found.length === 0) {
-      errors.push({ input, error: "not installed by addonvalet here (see addonvalet list)" });
+      errors.push({ input, error: "not installed by addonvalet here (see adv list)" });
     } else {
       const options = found.map((k) => {
         const a = manifest.addons[k]!;
@@ -163,21 +163,21 @@ function resolveNames(
   return { keys, errors };
 }
 
-/** `addonvalet where`: what was found, how, and which AddOns folder commands would use. Read-only. */
+/** `adv where`: what was found, how, and which AddOns folder commands would use. Read-only. */
 async function where(values: LocationFlags & { json?: boolean }): Promise<number> {
   if (values.flavor !== undefined && !isFlavor(values.flavor)) {
     throw new UsageError(`unknown flavor "${values.flavor}"; expected one of ${FLAVORS.join(", ")}`);
   }
   const anyFlag = values["wow-dir"] !== undefined || values["addons-dir"] !== undefined;
-  const wowDirArg = anyFlag ? values["wow-dir"] : process.env.ADDONVALET_WOW_DIR || undefined;
-  const addonsDirArg = anyFlag ? values["addons-dir"] : process.env.ADDONVALET_ADDONS_DIR || undefined;
-  const cacheDir = process.env.ADDONVALET_CACHE_DIR || defaultCacheDir();
+  const wowDirArg = anyFlag ? values["wow-dir"] : process.env.ADV_WOW_DIR || undefined;
+  const addonsDirArg = anyFlag ? values["addons-dir"] : process.env.ADV_ADDONS_DIR || undefined;
+  const cacheDir = process.env.ADV_CACHE_DIR || defaultCacheDir();
 
   let installs: DetectedInstall[] = [];
   if (addonsDirArg === undefined) {
     installs =
       wowDirArg !== undefined
-        ? [await inspectInstall(resolve(wowDirArg), values["wow-dir"] !== undefined ? "--wow-dir" : "ADDONVALET_WOW_DIR")]
+        ? [await inspectInstall(resolve(wowDirArg), values["wow-dir"] !== undefined ? "--wow-dir" : "ADV_WOW_DIR")]
         : await detectInstalls();
   }
   const products = await Promise.all(installs.map((i) => readBuildInfo(i.wowDir)));
@@ -213,7 +213,7 @@ async function where(values: LocationFlags & { json?: boolean }): Promise<number
   }
 
   if (addonsDirArg !== undefined) {
-    console.log(`AddOns folder given by ${values["addons-dir"] !== undefined ? "--addons-dir" : "ADDONVALET_ADDONS_DIR"}`);
+    console.log(`AddOns folder given by ${values["addons-dir"] !== undefined ? "--addons-dir" : "ADV_ADDONS_DIR"}`);
   } else if (installs.length === 0) {
     console.log("No World of Warcraft install found.");
   }

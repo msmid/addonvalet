@@ -182,7 +182,7 @@ describe("installing from Tukui", () => {
   let root: string;
   let layout: InstallLayout;
   beforeEach(async () => {
-    root = await mkdtemp(join(tmpdir(), "addonvalet-tukui-"));
+    root = await mkdtemp(join(tmpdir(), "adv-tukui-"));
     const addonsDir = join(root, "_retail_", "Interface", "AddOns");
     layout = { addonsDir, stateDir: defaultStateDir(addonsDir) };
   });

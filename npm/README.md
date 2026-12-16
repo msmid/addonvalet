@@ -5,12 +5,12 @@ A command-line manager for World of Warcraft addons. It installs and updates add
 ```sh
 npm install -g addonvalet
 
-addonvalet where                                   # show the WoW install and AddOns folder addonvalet will use
-addonvalet install BigWigsMods/BigWigs tukui:elvui wowi:11190
-addonvalet update --check
-addonvalet update
-addonvalet list
-addonvalet remove bigwigs
+adv where  # show the WoW install and AddOns folder addonvalet will use
+adv install BigWigsMods/BigWigs tukui:elvui wowi:11190
+adv update --check
+adv update
+adv list
+adv remove bigwigs
 ```
 
 addonvalet is a self-contained binary; npm installs the one for your platform (macOS, Linux and Windows, x64 and arm64). Node.js only runs a small launcher.

@@ -8,29 +8,29 @@ Once released, install from npm (this installs a self-contained binary for your 
 
 ```sh
 npm install -g addonvalet
-addonvalet --version
+adv --version
 ```
 
-Or download the archive for your platform from the project's GitHub Releases and put `addonvalet` (`addonvalet.exe` on Windows) on your `PATH`. See [Building and releasing](../release.md) for the state of releases and code signing.
+Or download the archive for your platform from the project's GitHub Releases and put `adv` (`adv.exe` on Windows) on your `PATH`. See [Building and releasing](../release.md) for the state of releases and code signing.
 
 From the repository, run it with Bun:
 
 ```sh
 bun install                 # once, to fetch dependencies
-bun run src/cli.ts --help   # or: bun run addonvalet --help
+bun run src/cli.ts --help   # or: bun run adv --help
 ```
 
-The examples below write `addonvalet`.
+The command is `adv`; the examples below use it.
 
 ## Choosing where addons go
 
 Every command acts on one flavor's `Interface/AddOns` folder. addonvalet finds it in this order:
 
 1. `--addons-dir` or `--wow-dir`, if given;
-2. `ADDONVALET_ADDONS_DIR` or `ADDONVALET_WOW_DIR`, if set;
+2. `ADV_ADDONS_DIR` or `ADV_WOW_DIR`, if set;
 3. otherwise, the WoW install it finds on this machine.
 
-Run `addonvalet where` to see what it found and which folder it will use.
+Run `adv where` to see what it found and which folder it will use.
 
 **Found automatically (normal use).** With no folder option, addonvalet looks for World of Warcraft:
 
@@ -43,14 +43,14 @@ Run `addonvalet where` to see what it found and which folder it will use.
 A folder counts as an install when it contains at least one known game folder (`_retail_`, `_classic_era_`, `_classic_`, `_anniversary_`). If addonvalet finds several installs, it lists them and asks for `--wow-dir`.
 
 ```sh
-addonvalet install BigWigsMods/BigWigs        # uses the install addonvalet found, if it has a single game folder
-addonvalet install BigWigsMods/BigWigs --flavor classic
+adv install BigWigsMods/BigWigs  # uses the install addonvalet found, if it has a single game folder
+adv install BigWigsMods/BigWigs --flavor classic
 ```
 
 **The WoW folder and a flavor.** Point `--wow-dir` at the World of Warcraft install folder when it's somewhere else; addonvalet picks the game folder for the flavor and uses its `Interface/AddOns`:
 
 ```sh
-addonvalet install BigWigsMods/BigWigs --wow-dir "/Applications/World of Warcraft" --flavor retail
+adv install BigWigsMods/BigWigs --wow-dir "/Applications/World of Warcraft" --flavor retail
 # installs into /Applications/World of Warcraft/_retail_/Interface/AddOns
 ```
 
@@ -59,14 +59,14 @@ addonvalet install BigWigsMods/BigWigs --wow-dir "/Applications/World of Warcraf
 **An AddOns folder directly (override).** `--addons-dir` uses the folder exactly as given. Use it for a test copy, for test clients such as `_ptr_`, or for flavors without a known game folder. The flavor is guessed from a game folder name in the path (`_retail_`, `_classic_era_`, `_classic_`, `_anniversary_`); otherwise pass `--flavor`:
 
 ```sh
-addonvalet install BigWigsMods/BigWigs --addons-dir ~/wow-test/AddOns --flavor retail
+adv install BigWigsMods/BigWigs --addons-dir ~/wow-test/AddOns --flavor retail
 ```
 
 Pass one of `--wow-dir` and `--addons-dir`, not both. See [WoW addon directories](../wow/addons-directories.md) for which game folder belongs to which flavor.
 
 ## Commands
 
-### `addonvalet install <addon>...`
+### `adv install <addon>...`
 
 Installs each addon, or updates it if a newer release exists. An addon already at the latest version is left alone. One command can mix sources.
 
@@ -78,7 +78,7 @@ Installs each addon, or updates it if a newer release exists. An addon already a
 | WoWInterface | `wowinterface:11190`, `wowi:11190`, `https://www.wowinterface.com/downloads/info11190-Bartender4.html` |
 | Tukui | `tukui:elvui`, `tukui:tukui`, `https://tukui.org/elvui` |
 
-A bare name such as `elvui` is refused, because it doesn't say which source to use. WoWInterface addons are named by the number in their page URL (`info11190-...` is `wowi:11190`). `addonvalet list` prints each addon in the form `install` accepts.
+A bare name such as `elvui` is refused, because it doesn't say which source to use. WoWInterface addons are named by the number in their page URL (`info11190-...` is `wowi:11190`). `adv list` prints each addon in the form `install` accepts.
 
 For each addon addonvalet:
 
@@ -118,21 +118,21 @@ An install is refused if:
 
 A folder of the same name that addonvalet didn't install is overwritten, and the output names it. Back up `AddOns` before the first run against a real install.
 
-### `addonvalet update [<addon>...]`
+### `adv update [<addon>...]`
 
 Checks every addon addonvalet installed in the chosen AddOns folder, or only the named ones, and updates those with a newer version. Each addon is updated from the source it was installed from. A failure is reported and the other addons still update.
 
 - `--check` only lists which addons have a newer version; nothing is downloaded or changed.
-- An addon installed with `--pre` keeps following prereleases. `addonvalet update <addon> --pre` switches named addons to prereleases.
+- An addon installed with `--pre` keeps following prereleases. `adv update <addon> --pre` switches named addons to prereleases.
 - `--force` reinstalls even addons that are up to date.
 
 Addons are named as `list` prints them (`BigWigsMods/BigWigs`, `tukui:elvui`, `wowinterface:11190`), or, case-insensitively, by GitHub repo name (`bigwigs`) or title (`bartender4`, `"Titan Panel"`). A name matching several addons is refused with the list of matches.
 
-### `addonvalet remove <addon>...`
+### `adv remove <addon>...`
 
 Deletes the named addons' folders from `AddOns` and removes them from the manifest. Names work as for `update`. Only folders addonvalet recorded for the addon are deleted; addons it didn't install can't be removed with it. Settings in `WTF/.../SavedVariables` are kept, so reinstalling restores them.
 
-### `addonvalet where`
+### `adv where`
 
 Shows the WoW installs addonvalet found (or was given), how it found each, the products and builds the launcher recorded in `.build.info`, each game folder with its `AddOns` path, the folder other commands will use, and the cache folder. It changes nothing. It exits with 1 when commands couldn't pick a folder, and says why:
 
@@ -144,7 +144,7 @@ Using:        /Applications/World of Warcraft/_retail_/Interface/AddOns (retail)
 Cache:        /Users/me/Library/Caches/addonvalet
 ```
 
-### `addonvalet list`
+### `adv list`
 
 Lists the addons addonvalet installed in the chosen AddOns folder, with version, flavor and folder count, and the channel when it isn't stable. Addons installed by hand or by other managers aren't listed.
 
@@ -152,9 +152,9 @@ Lists the addons addonvalet installed in the chosen AddOns folder, with version,
 
 | Option | Commands | Meaning |
 |---|---|---|
-| `--wow-dir <dir>` | all | The World of Warcraft install folder. Default: `ADDONVALET_WOW_DIR`, then the install addonvalet finds. |
+| `--wow-dir <dir>` | all | The World of Warcraft install folder. Default: `ADV_WOW_DIR`, then the install addonvalet finds. |
 | `--flavor <name>` | all | `retail`, `classic`, `bcc`, `wrath`, `cata`, `mists`, `titan` or `forever`. Optional when it can be worked out from the folders. |
-| `--addons-dir <dir>` | all | Use this `Interface/AddOns` folder instead of the one in the WoW folder. Default: `ADDONVALET_ADDONS_DIR`. |
+| `--addons-dir <dir>` | all | Use this `Interface/AddOns` folder instead of the one in the WoW folder. Default: `ADV_ADDONS_DIR`. |
 | `--pre` | install, update | Allow prereleases (GitHub only). For `update`, switches the addons to prereleases. |
 | `--force` | install, update | Reinstall even if already at the latest version. |
 | `--check` | update | Only show which addons have a newer version. |
@@ -180,22 +180,22 @@ Flavors as used by addonvalet:
 
 | Variable | Meaning |
 |---|---|
-| `ADDONVALET_WOW_DIR` | Default for `--wow-dir`. |
-| `ADDONVALET_ADDONS_DIR` | Default for `--addons-dir`. |
-| `ADDONVALET_CACHE_DIR` | Where catalogs are cached. Default: the system cache folder (see [Cache](#cache)). |
+| `ADV_WOW_DIR` | Default for `--wow-dir`. |
+| `ADV_ADDONS_DIR` | Default for `--addons-dir`. |
+| `ADV_CACHE_DIR` | Where catalogs are cached. Default: the system cache folder (see [Cache](#cache)). |
 | `GITHUB_TOKEN` | A GitHub personal access token. Without one GitHub allows 60 API requests an hour; with one, 5000. A first install uses three; checking an installed addon for updates uses one (see [Cache](#cache)). The token is sent only to `api.github.com`. |
 
 addonvalet reads only the environment it is started with: it doesn't load `.env` or `bunfig.toml` files from the current folder (running from source with `bun run` does load `.env`).
 
-A flag always wins over an environment variable. With `ADDONVALET_WOW_DIR` set, passing `--addons-dir` uses that folder; it isn't an error.
+A flag always wins over an environment variable. With `ADV_WOW_DIR` set, passing `--addons-dir` uses that folder; it isn't an error.
 
 ## Examples
 
 Set the WoW folder once and install a few addons:
 
 ```sh
-export ADDONVALET_WOW_DIR="/Applications/World of Warcraft"
-addonvalet install BigWigsMods/BigWigs DeadlyBossMods/DeadlyBossMods --flavor retail
+export ADV_WOW_DIR="/Applications/World of Warcraft"
+adv install BigWigsMods/BigWigs DeadlyBossMods/DeadlyBossMods --flavor retail
 ```
 
 ```
@@ -216,7 +216,7 @@ updated DeadlyBossMods/DeadlyBossMods 12.1.29 -> 12.1.30 (DBM-Core-12.1.30.zip, 
 Install ElvUI from Tukui:
 
 ```sh
-addonvalet install tukui:elvui --flavor retail
+adv install tukui:elvui --flavor retail
 ```
 
 ```
@@ -227,7 +227,7 @@ installed tukui:elvui 16.04 (elvui-16.04.zip, MD5 checked)
 Install from WoWInterface, by ID or page URL:
 
 ```sh
-addonvalet install wowi:11190 https://www.wowinterface.com/downloads/info9085-Dominos.html --flavor retail
+adv install wowi:11190 https://www.wowinterface.com/downloads/info9085-Dominos.html --flavor retail
 ```
 
 ```
@@ -248,7 +248,7 @@ installed wowinterface:18255 (HandyNotes_FlightMasters) v1.0.4 (HandyNotes_Fligh
 Install for Classic Era:
 
 ```sh
-addonvalet install Questie/Questie --flavor classic
+adv install Questie/Questie --flavor classic
 ```
 
 An addon that doesn't support the flavor fails with the flavors it does support; other addons in the same command still install:
@@ -262,13 +262,13 @@ Try addonvalet on a copy instead of the real install:
 ```sh
 mkdir -p ~/wow-test
 cp -R "/Applications/World of Warcraft/_retail_/Interface/AddOns" ~/wow-test/AddOns
-addonvalet install BigWigsMods/BigWigs --addons-dir ~/wow-test/AddOns --flavor retail
+adv install BigWigsMods/BigWigs --addons-dir ~/wow-test/AddOns --flavor retail
 ```
 
 List what addonvalet installed:
 
 ```sh
-addonvalet list --flavor retail
+adv list --flavor retail
 ```
 
 ```
@@ -283,7 +283,7 @@ The same addon installed from two sources would share folders, so the second ins
 Check for updates, then update everything:
 
 ```sh
-addonvalet update --check --flavor retail
+adv update --check --flavor retail
 ```
 
 ```
@@ -294,14 +294,14 @@ wowinterface:11190 (Bartender4) 4.19.3 is up to date
 ```
 
 ```sh
-addonvalet update --flavor retail
+adv update --flavor retail
 ```
 
 Update or remove single addons by name:
 
 ```sh
-addonvalet update bigwigs elvui --flavor retail
-addonvalet remove "Titan Panel" --flavor retail
+adv update bigwigs elvui --flavor retail
+adv remove "Titan Panel" --flavor retail
 ```
 
 ```

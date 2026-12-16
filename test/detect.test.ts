@@ -109,7 +109,7 @@ describe("parseRegQuery", () => {
 describe("readBuildInfo", () => {
   let dir: string;
   beforeEach(async () => {
-    dir = await mkdtemp(join(tmpdir(), "addonvalet-buildinfo-"));
+    dir = await mkdtemp(join(tmpdir(), "adv-buildinfo-"));
   });
   afterEach(async () => {
     await rm(dir, { recursive: true, force: true });

@@ -11,7 +11,7 @@ Output in `dist/` (ignored by git):
 
 | Path | What |
 |---|---|
-| `dist/npm/addonvalet/` | `addonvalet`: the Node launcher (`bin/addonvalet.js`), README, and `optionalDependencies` on every platform package |
+| `dist/npm/addonvalet/` | `addonvalet`: the Node launcher (`bin/adv.js`), README, and `optionalDependencies` on every platform package |
 | `dist/npm/addonvalet-<os>-<arch>/` | `addonvalet-<os>-<arch>`: the compiled binary in `bin/`, with `os`/`cpu` set so npm installs only the matching one |
 | `dist/release/` | `addonvalet-<version>-<os>-<arch>.tar.gz` (`.zip` for Windows) and `SHA256SUMS`, for GitHub Releases |
 
@@ -22,8 +22,8 @@ The binaries are compiled with Bun's `.env`, `bunfig.toml`, `tsconfig.json` and 
 Try a build without publishing:
 
 ```sh
-dist/npm/addonvalet-darwin-arm64/bin/addonvalet --version
-ADDONVALET_BINARY=dist/npm/addonvalet-darwin-arm64/bin/addonvalet node dist/npm/addonvalet/bin/addonvalet.js where
+dist/npm/addonvalet-darwin-arm64/bin/adv --version
+ADV_BINARY=dist/npm/addonvalet-darwin-arm64/bin/adv node dist/npm/addonvalet/bin/adv.js where
 ```
 
 ## Release
@@ -52,8 +52,8 @@ The version lives in `package.json`. To release:
 
 - **Code signing.** The binaries are unsigned (macOS ad-hoc only).
   - npm installs don't set macOS's quarantine flag, so they run.
-  - Archives downloaded from GitHub in a browser do get it; Gatekeeper then blocks the binary until `xattr -d com.apple.quarantine addonvalet` or signing and notarization with an Apple Developer ID.
-  - Windows Smart App Control and SmartScreen may block or warn about the unsigned `addonvalet.exe`; an Authenticode certificate fixes that.
+  - Archives downloaded from GitHub in a browser do get it; Gatekeeper then blocks the binary until `xattr -d com.apple.quarantine adv` or signing and notarization with an Apple Developer ID.
+  - Windows Smart App Control and SmartScreen may block or warn about the unsigned `adv.exe`; an Authenticode certificate fixes that.
 - **Homebrew and Scoop.** Both can install from the GitHub Release archives; a tap formula and a bucket manifest need the release URLs and checksums from `SHA256SUMS`.
 - **musl (Alpine Linux).** Bun can build `bun-linux-x64-musl`, but npm versions without `libc` filtering would install it next to the glibc binary on every Linux x64 machine, so it's left out.
 - **Size.** Each binary embeds the Bun runtime: 60–82 MB unpacked, 24–39 MB compressed.

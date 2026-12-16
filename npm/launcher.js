@@ -8,17 +8,17 @@ const { spawn } = require("node:child_process");
 const fs = require("node:fs");
 const os = require("node:os");
 
-const PLATFORMS = __ADDONVALET_PLATFORMS__;
+const PLATFORMS = __ADV_PLATFORMS__;
 
 function fail(message) {
-  process.stderr.write(`addonvalet: ${message}\n`);
+  process.stderr.write(`adv: ${message}\n`);
   process.exit(1);
 }
 
 function binaryPath() {
-  if (process.env.ADDONVALET_BINARY) return process.env.ADDONVALET_BINARY;
+  if (process.env.ADV_BINARY) return process.env.ADV_BINARY;
   const platform = `${process.platform}-${process.arch}`;
-  const exe = process.platform === "win32" ? "addonvalet.exe" : "addonvalet";
+  const exe = process.platform === "win32" ? "adv.exe" : "adv";
   if (!PLATFORMS.includes(platform)) {
     fail(`no build for ${platform}. Supported: ${PLATFORMS.join(", ")}.`);
   }

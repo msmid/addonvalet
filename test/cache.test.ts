@@ -11,7 +11,7 @@ const T0 = Date.UTC(2026, 11, 14, 12);
 let dir: string;
 let clock: number;
 beforeEach(async () => {
-  dir = await mkdtemp(join(tmpdir(), "addonvalet-cache-"));
+  dir = await mkdtemp(join(tmpdir(), "adv-cache-"));
   clock = T0;
 });
 afterEach(async () => {

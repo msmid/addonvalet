@@ -12,4 +12,4 @@ addonvalet is distributed as Bun-compiled, self-contained binaries (60–82 MB e
 
 - Installing with `--omit=optional` / `--no-optional` leaves no binary; the launcher says so.
 - Every release publishes seven packages, platform packages before the wrapper, all with the same version.
-- Node is needed only for the launcher; `ADDONVALET_BINARY` points the launcher at another binary for testing.
+- Node is needed only for the launcher; `ADV_BINARY` points the launcher at another binary for testing.

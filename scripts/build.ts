@@ -5,9 +5,9 @@
  *   bun run scripts/build.ts --current  only this machine's platform
  *
  * Output in dist/:
- *   npm/addonvalet/                 wrapper package: Node launcher + optionalDependencies
- *   npm/addonvalet-<os>-<arch>/     one package per platform with the compiled binary
- *   release/                 addonvalet-<version>-<os>-<arch>.tar.gz|.zip and SHA256SUMS
+ *   npm/addonvalet/             wrapper package: Node launcher + optionalDependencies
+ *   npm/addonvalet-<os>-<arch>/ one package per platform with the compiled binary
+ *   release/                    addonvalet-<version>-<os>-<arch>.tar.gz|.zip and SHA256SUMS
  *
  * Nothing is published; see docs/release.md.
  */
@@ -17,6 +17,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { zipSync } from "fflate";
+
+/** Product name: npm packages and release archives. */
+export const PACKAGE = "addonvalet";
+/** Command name: the binary and the launcher. */
+export const COMMAND = "adv";
 
 /** npm's os/cpu names, and Bun's compile target for each. */
 export const TARGETS = [
@@ -34,7 +39,7 @@ const ROOT = join(import.meta.dir, "..");
 const DIST = join(ROOT, "dist");
 
 function exeName(t: Target): string {
-  return t.os === "win32" ? "addonvalet.exe" : "addonvalet";
+  return t.os === "win32" ? `${COMMAND}.exe` : COMMAND;
 }
 
 function platformId(t: Target): string {
@@ -63,7 +68,7 @@ interface Shared {
 
 /**
  * A compiled Bun binary by default reads `.env` and `bunfig.toml` from the folder it is run in.
- * addonvalet runs from any folder, so that would let a stray `.env` set `GITHUB_TOKEN` or `ADDONVALET_ADDONS_DIR`,
+ * addonvalet runs from any folder, so that would let a stray `.env` set `GITHUB_TOKEN` or `ADV_ADDONS_DIR`,
  * and a `bunfig.toml` `preload` run arbitrary code (checked with Bun 1.4.2). Turn every autoload off,
  * including the ones that are off by default today.
  */
@@ -80,13 +85,13 @@ function isHost(t: Target): boolean {
 
 /** Run the binary in a folder holding a `.env` and a `bunfig.toml`; throw if either takes effect. */
 export async function checkIgnoresWorkingFolder(bin: string): Promise<void> {
-  const dir = await mkdtemp(join(tmpdir(), "addonvalet-autoload-"));
+  const dir = await mkdtemp(join(tmpdir(), `${COMMAND}-autoload-`));
   try {
     const marker = join(dir, "preload-ran");
-    await writeFile(join(dir, ".env"), `ADDONVALET_CACHE_DIR=${join(dir, "from-dotenv")}\n`);
+    await writeFile(join(dir, ".env"), `ADV_CACHE_DIR=${join(dir, "from-dotenv")}\n`);
     await writeFile(join(dir, "bunfig.toml"), `preload = ["./preload.ts"]\n`);
     await writeFile(join(dir, "preload.ts"), `require("node:fs").writeFileSync(${JSON.stringify(marker)}, "");\n`);
-    const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith("ADDONVALET_")));
+    const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith("ADV_")));
     const proc = Bun.spawn([bin, "where", "--json"], { cwd: dir, env, stdout: "pipe", stderr: "pipe" });
     const out = await new Response(proc.stdout).text();
     await proc.exited; // exits 1 when no WoW install is found; only the output matters here
@@ -100,7 +105,7 @@ export async function checkIgnoresWorkingFolder(bin: string): Promise<void> {
 }
 
 async function buildPlatform(t: Target, { version, repository }: Shared): Promise<string> {
-  const dir = join(DIST, "npm", `addonvalet-${platformId(t)}`);
+  const dir = join(DIST, "npm", `${PACKAGE}-${platformId(t)}`);
   const bin = join(dir, "bin", exeName(t));
   await mkdir(join(dir, "bin"), { recursive: true });
   console.log(`compiling ${t.bun}`);
@@ -110,9 +115,9 @@ async function buildPlatform(t: Target, { version, repository }: Shared): Promis
 
   await copyFile(join(ROOT, "LICENSE"), join(dir, "LICENSE"));
   await writeJson(join(dir, "package.json"), {
-    name: `addonvalet-${platformId(t)}`,
+    name: `${PACKAGE}-${platformId(t)}`,
     version,
-    description: `addonvalet binary for ${platformId(t)}`,
+    description: `${PACKAGE} binary for ${platformId(t)}`,
     license: "MIT",
     repository,
     os: [t.os],
@@ -124,27 +129,28 @@ async function buildPlatform(t: Target, { version, repository }: Shared): Promis
 }
 
 async function buildWrapper({ version, repository }: Shared, targets: readonly Target[]): Promise<void> {
-  const dir = join(DIST, "npm", "addonvalet");
+  const dir = join(DIST, "npm", PACKAGE);
+  const launcherPath = `bin/${COMMAND}.js`;
   await mkdir(join(dir, "bin"), { recursive: true });
   const launcher = (await readFile(join(ROOT, "npm", "launcher.js"), "utf8"))
-    .replaceAll("__ADDONVALET_PLATFORMS__", JSON.stringify(TARGETS.map(platformId)));
-  if (/__ADDONVALET_[A-Z_]+__/.test(launcher)) throw new Error("launcher.js still has an unfilled placeholder");
-  await writeFile(join(dir, "bin", "addonvalet.js"), launcher);
-  await chmod(join(dir, "bin", "addonvalet.js"), 0o755);
+    .replaceAll("__ADV_PLATFORMS__", JSON.stringify(TARGETS.map(platformId)));
+  if (/__ADV_[A-Z_]+__/.test(launcher)) throw new Error("launcher.js still has an unfilled placeholder");
+  await writeFile(join(dir, launcherPath), launcher);
+  await chmod(join(dir, launcherPath), 0o755);
   await copyFile(join(ROOT, "npm", "README.md"), join(dir, "README.md"));
   await copyFile(join(ROOT, "LICENSE"), join(dir, "LICENSE"));
   await writeJson(join(dir, "package.json"), {
-    name: `addonvalet`,
+    name: PACKAGE,
     version,
     description: "World of Warcraft addon manager",
     license: "MIT",
     repository,
     keywords: ["world-of-warcraft", "wow", "addons", "addon-manager", "cli"],
-    bin: { addonvalet: "bin/addonvalet.js" },
+    bin: { [COMMAND]: launcherPath },
     files: ["bin", "README.md", "LICENSE"],
     engines: { node: ">=18" },
     // Always every platform, even for a --current build: the wrapper must not depend on where it was built.
-    optionalDependencies: Object.fromEntries(TARGETS.map((t) => [`addonvalet-${platformId(t)}`, version])),
+    optionalDependencies: Object.fromEntries(TARGETS.map((t) => [`${PACKAGE}-${platformId(t)}`, version])),
   });
   if (targets.length < TARGETS.length) {
     console.log("note: wrapper lists all platforms, but only some were built");
@@ -155,7 +161,7 @@ async function buildWrapper({ version, repository }: Shared, targets: readonly T
 async function buildArchive(t: Target, bin: string, version: string): Promise<string> {
   const out = join(DIST, "release");
   await mkdir(out, { recursive: true });
-  const base = `addonvalet-${version}-${platformId(t)}`;
+  const base = `${PACKAGE}-${version}-${platformId(t)}`;
   if (t.os === "win32") {
     const name = `${base}.zip`;
     const zip = zipSync({
@@ -169,11 +175,11 @@ async function buildArchive(t: Target, bin: string, version: string): Promise<st
   const stage = join(DIST, "stage", base);
   await rm(stage, { recursive: true, force: true });
   await mkdir(stage, { recursive: true });
-  await copyFile(bin, join(stage, "addonvalet"));
-  await chmod(join(stage, "addonvalet"), 0o755);
+  await copyFile(bin, join(stage, COMMAND));
+  await chmod(join(stage, COMMAND), 0o755);
   await copyFile(join(ROOT, "LICENSE"), join(stage, "LICENSE"));
   const name = `${base}.tar.gz`;
-  await run(["tar", "-czf", join(out, name), "-C", stage, "addonvalet", "LICENSE"]);
+  await run(["tar", "-czf", join(out, name), "-C", stage, COMMAND, "LICENSE"]);
   return name;
 }
 

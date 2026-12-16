@@ -6,10 +6,10 @@
   "license": "MIT",
   "type": "module",
   "bin": {
-    "addonvalet": "src/cli.ts"
+    "adv": "src/cli.ts"
   },
   "scripts": {
-    "addonvalet": "bun run src/cli.ts",
+    "adv": "bun run src/cli.ts",
     "test": "bun test",
     "typecheck": "tsc --noEmit",
     "build": "bun run scripts/build.ts --current",
