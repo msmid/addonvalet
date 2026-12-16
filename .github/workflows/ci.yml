@@ -23,6 +23,15 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bun run typecheck
       - run: bun test
+      # Compile for this OS; the build itself runs the binary (see checkIgnoresWorkingFolder).
+      - run: bun run build
+      - name: Binary and launcher run
+        shell: bash
+        run: |
+          bin=$(ls dist/npm/addonvalet-*/bin/adv*)
+          "$bin" --version
+          "$bin" --help > /dev/null
+          ADV_BINARY="$bin" node dist/npm/addonvalet/bin/adv.js --version
 
   build:
     runs-on: ubuntu-latest

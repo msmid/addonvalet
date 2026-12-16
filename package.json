@@ -27,5 +27,9 @@
     "@types/react": "^19.3.4",
     "ink-testing-library": "^4.0.0",
     "typescript": "^7.0.2"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/msmid/addonvalet.git"
   }
 }

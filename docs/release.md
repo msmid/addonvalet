@@ -46,7 +46,7 @@ The version lives in `package.json`. To release:
 
 ### One-time setup
 
-- **GitHub repository.** The project has no remote yet; the workflows run once it's pushed to GitHub. Add its URL to `package.json` as `"repository": { "type": "git", "url": "git+https://github.com/<owner>/<repo>.git" }`; the build copies it into every package, and npm provenance refuses to publish without a matching one.
+- **GitHub repository.** [msmid/addonvalet](https://github.com/msmid/addonvalet). `repository` in `package.json` must name it: the build copies it into every package, and npm provenance refuses to publish without a matching one.
 - **Runners.** The smoke tests use `ubuntu-24.04-arm` and `windows-11-arm`, which are free for public repositories only; on a private repository, drop those two rows or use paid larger runners. `macos-15-intel` covers Intel Macs.
 - **npm.** The first publish claims the names `addonvalet` and `addonvalet-<os>-<arch>` for the npm account that publishes (they were free on 2026-12-16). Create an npm access token that can publish, store it as the `NPM_TOKEN` secret of a GitHub environment named `release`, and require approval on that environment if you want a manual gate before publishing. After the first release, npm's trusted publishing (OIDC from GitHub Actions) can replace the token; it is configured per package on npmjs.com.
 
