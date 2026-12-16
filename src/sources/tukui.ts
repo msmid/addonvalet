@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { type Flavor, flavorsFromGameVersions } from "../core/flavor.ts";
+import { type Toc, tocField } from "../core/toc.ts";
 import {
   type DownloadedPackage,
   type ResolveOptions,
@@ -45,6 +46,17 @@ export function parseTukuiRef(input: string): string {
   return slug;
 }
 
+/**
+ * Tukui's own addons carry `X-Tukui-ProjectID` (ElvUI has -2, Tukui 1 or -1,
+ * which isn't a slug), and their main folder is named like the slug: `ElvUI`
+ * is `elvui`. Resolving checks the folder is really in the package.
+ */
+export function tukuiRefsFromToc(folder: string, toc: Toc): string[] {
+  if (tocField(toc, "X-Tukui-ProjectID") === undefined) return [];
+  const slug = folder.toLowerCase();
+  return SLUG.test(slug) ? [slug] : [];
+}
+
 /** The flavors a release supports, from its `patch` list; unrecognised versions are skipped. */
 export function tukuiFlavors(patch: readonly string[]): Flavor[] {
   return flavorsFromGameVersions(patch);
@@ -67,6 +79,7 @@ export function createTukuiSource(options: TukuiSourceOptions = {}): Source<Tuku
     id: SOURCE.TUKUI,
     claims: (input) => PREFIX.test(input.trim()) || SITE.test(input.trim()),
     parseRef: parseTukuiRef,
+    refsFromToc: tukuiRefsFromToc,
 
     // Tukui has one release per addon and no prereleases, so `channel` doesn't apply.
     async resolve(slug: string, { flavor }: ResolveOptions): Promise<TukuiPackage> {

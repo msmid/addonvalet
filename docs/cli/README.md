@@ -1,6 +1,6 @@
 # Using the addonvalet CLI
 
-`addonvalet` installs and updates World of Warcraft addons from GitHub releases, WoWInterface and Tukui (ElvUI and Tukui). It is a prototype with five commands: `install`, `update`, `remove`, `list` and `where`.
+`addonvalet` installs and updates World of Warcraft addons from GitHub releases, WoWInterface and Tukui (ElvUI and Tukui). It is a prototype with six commands: `install`, `update`, `remove`, `adopt`, `list` and `where`.
 
 ## Installing and running
 
@@ -116,7 +116,7 @@ An install is refused if:
 - Tukui gives no checksum. addonvalet compares the download against the `ETag` header, which Tukui sets to the file's MD5 (observed, not documented), and refuses the package unless it holds exactly the folders Tukui lists.
 - Download links expire within minutes. addonvalet fetches a fresh one on every install, so this only shows up as an error if a download stalls; run the command again.
 
-A folder of the same name that addonvalet didn't install is overwritten, and the output names it. Back up `AddOns` before the first run against a real install.
+A folder of the same name that addonvalet didn't install is overwritten, and the output names it. Back up `AddOns` before the first run against a real install. To take over addons that are already installed without replacing them, use [`adopt`](#adv-adopt).
 
 ### `adv update [<addon>...]`
 
@@ -132,6 +132,27 @@ Addons are named as `list` prints them (`BigWigsMods/BigWigs`, `tukui:elvui`, `w
 
 Deletes the named addons' folders from `AddOns` and removes them from the manifest. Names work as for `update`. Only folders addonvalet recorded for the addon are deleted; addons it didn't install can't be removed with it. Settings in `WTF/.../SavedVariables` are kept, so reinstalling restores them.
 
+### `adv adopt`
+
+Finds the addons in the chosen AddOns folder that addonvalet doesn't manage yet (installed by hand or by another manager), matches them to a source, and records them in the manifest so `update`, `remove` and `list` cover them. It changes no addon files. Run `adv update` afterwards to bring adopted addons to the source's version.
+
+How an addon is matched:
+
+1. **A source link in its TOC.** Packagers and authors write these into the addon's TOC: `X-WoWI-ID` (WoWInterface), a github.com repository URL in an `X-` field such as `X-Website` (GitHub), and `X-Tukui-ProjectID` (ElvUI and Tukui). When a TOC links to several sources, GitHub is tried first, then WoWInterface, then Tukui.
+2. **The link is checked.** The addon must resolve on that source for the flavor, and its package must contain the folder that linked to it. To learn the package's folders, addonvalet uses the source's folder list (Tukui) or downloads the package and reads its contents (GitHub, WoWInterface), with the usual checksum check.
+3. **Folders.** The adopted addon owns every folder of that package that is in AddOns. Folders the package has but AddOns lacks are listed; `update` adds them. When one package contains another addon's folder (Dominos's package includes Masque_Dominos), the bigger package claims it.
+4. **Version.** If the installed TOC's `## Version` matches the source's version (`v16.04` and `16.04` count as the same), the addon is recorded as up to date. Otherwise the installed version is recorded and `update` replaces it with the source's.
+
+An addon isn't adopted when:
+
+- its TOCs link to no source addonvalet can install from. Many addons link only to CurseForge or Wago, and BigWigs names only its GitHub organization (it is still adopted through its WoWInterface ID). The output lists these with the CurseForge and Wago IDs it found;
+- the only source copy looks abandoned (WoWInterface, not updated for over a year) and isn't the installed version, because updating from it could install an older version;
+- its package would take folders that belong to an addon addonvalet already manages.
+
+To manage an addon that wasn't matched, install it from a source: `adv install DeadlyBossMods/DeadlyBossMods` replaces its folders with the source's package and records it.
+
+`--check` shows what would be adopted without writing the manifest (packages are still downloaded to read their folders). GitHub costs about three API requests per addon linked there; see [Cache](#cache) for the hourly limit.
+
 ### `adv where`
 
 Shows the WoW installs addonvalet found (or was given), how it found each, the products and builds the launcher recorded in `.build.info`, each game folder with its `AddOns` path, the folder other commands will use, and the cache folder. It changes nothing. It exits with 1 when commands couldn't pick a folder, and says why:
@@ -146,7 +167,7 @@ Cache:        /Users/me/Library/Caches/addonvalet
 
 ### `adv list`
 
-Lists the addons addonvalet installed in the chosen AddOns folder, with version, flavor and folder count, and the channel when it isn't stable. Addons installed by hand or by other managers aren't listed.
+Lists the addons addonvalet manages in the chosen AddOns folder, with version, flavor and folder count, the channel when it isn't stable, and `adopted` for addons brought in by `adopt` and not reinstalled since. Addons installed by hand or by other managers aren't listed; the last line says how many folders that leaves, so you know when `adopt` has something to do.
 
 ## Options
 
@@ -157,7 +178,7 @@ Lists the addons addonvalet installed in the chosen AddOns folder, with version,
 | `--addons-dir <dir>` | all | Use this `Interface/AddOns` folder instead of the one in the WoW folder. Default: `ADV_ADDONS_DIR`. |
 | `--pre` | install, update | Allow prereleases (GitHub only). For `update`, switches the addons to prereleases. |
 | `--force` | install, update | Reinstall even if already at the latest version. |
-| `--check` | update | Only show which addons have a newer version. |
+| `--check` | update, adopt | `update`: only show which addons have a newer version. `adopt`: only show what would be adopted. |
 | `--refresh` | install, update | Download source catalogs again instead of using cached copies. |
 | `--json` | all | Print one JSON document instead of text. |
 | `-h`, `--help` | | Show usage. |
@@ -297,6 +318,31 @@ wowinterface:11190 (Bartender4) 4.19.3 is up to date
 adv update --flavor retail
 ```
 
+Take over addons that were installed before addonvalet, then update the one that's behind:
+
+```sh
+adv adopt --flavor retail
+```
+
+```
+adopted wowinterface:11190 (Bartender4) 4.19.0, 4.19.3 available (1 folder, linked from Bartender4)
+adopted wowinterface:5086 (BigWigs (Boss Timers & Tools)) v431.1, up to date (13 folders, linked from BigWigs)
+adopted tullamods/Dominos (Dominos) 12.2.0, up to date (6 folders, linked from Dominos)
+adopted tukui:elvui (ElvUI) 16.04, up to date (3 folders, linked from ElvUI)
+adopted tukui:tukui (Tukui) 20.463, up to date (1 folder, linked from Tukui)
+not matched to a source:
+  DBM-Core and 7 more folders (<DBM Core> Main Core)
+    no link to GitHub, WoWInterface or Tukui in its TOC
+    also on CurseForge 3358, Wago qv633o6b
+5 adopted, 1 not matched
+To manage an addon that wasn't matched, install it from a source (owner/repo, wowi:<id>, tukui:<name>); that replaces its folders.
+```
+
+```sh
+adv update --flavor retail
+adv install DeadlyBossMods/DeadlyBossMods --flavor retail
+```
+
 Update or remove single addons by name:
 
 ```sh
@@ -362,6 +408,10 @@ With `--json`, each command prints one JSON document.
 ```
 
 `update` prints the same shape as `install`, with an extra `errors` list for names that matched no installed addon. With `--check`, results have `status` `update-available` (with `previousVersion`) or `up-to-date`.
+
+`list` also returns `unmanaged`: the folders in AddOns no manifest entry owns.
+
+`adopt` prints `adopted` (each with `key`, `source`, `ref`, `title`, `version` as recorded, `latestVersion`, `current`, `folders`, `missingFolders`, `linkedFrom` and `warnings`) and `unmatched` (each with `folders`, main folder first, `title`, `otherIds` such as `CurseForge 3358`, and `reasons`), plus `checkOnly`.
 
 `remove` prints the removed addons (each with its former manifest entry, `removedFolders` and `missingFolders`) and any errors:
 

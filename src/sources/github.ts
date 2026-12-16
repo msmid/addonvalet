@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import type { JsonCache } from "../core/cache.ts";
 import { toPackagerFlavor } from "../core/flavor.ts";
+import type { Toc } from "../core/toc.ts";
 import {
   CHANNEL,
   type DownloadedPackage,
@@ -69,6 +70,27 @@ const SITE = /^(https?:\/\/)?(www\.)?github\.com\//i;
 export function claimsGitHub(input: string): boolean {
   const s = input.trim();
   return PREFIX.test(s) || SITE.test(s) || OWNER_REPO.test(s);
+}
+
+/**
+ * GitHub repos named in a TOC's `X-*` fields, usually `X-Website`. A link to
+ * an organization alone (BigWigs has `https://github.com/BigWigsMods`) doesn't
+ * name a repo and is ignored.
+ */
+export function githubRefsFromToc(_folder: string, toc: Toc): string[] {
+  const refs: string[] = [];
+  for (const [key, value] of Object.entries(toc.fields)) {
+    if (!/^x-/i.test(key) || !SITE.test(value.trim())) continue;
+    const path = value.trim().replace(SITE, "").split(/[?#]/)[0]!;
+    if (path.split("/").filter(Boolean).length < 2) continue;
+    try {
+      const ref = parseGitHubRef(value);
+      if (!refs.some((r) => r.toLowerCase() === ref.toLowerCase())) refs.push(ref);
+    } catch {
+      // not an owner/repo link
+    }
+  }
+  return refs;
 }
 
 export function parseGitHubRef(input: string): string {
@@ -157,6 +179,7 @@ export function createGitHubSource(options: GitHubSourceOptions = {}): Source<Gi
     id: SOURCE.GITHUB,
     claims: claimsGitHub,
     parseRef: parseGitHubRef,
+    refsFromToc: githubRefsFromToc,
 
     async resolve(ref: string, { flavor, channel }: ResolveOptions): Promise<GitHubPackage> {
       const releases = await getReleases(ref);

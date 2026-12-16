@@ -15,9 +15,11 @@ export interface InstalledAddon {
   channel?: Channel;
   /** Addon folders under `AddOns` this addon owns. */
   folders: string[];
-  /** Package file name, for display and debugging. */
-  packageName: string;
+  /** Package file name, for display and debugging. Absent for an adopted addon not at the source's version. */
+  packageName?: string;
   installedAt: string;
+  /** Brought in by `adopt`: the files were installed some other way and haven't been replaced since. */
+  adopted?: boolean;
 }
 
 export interface Manifest {

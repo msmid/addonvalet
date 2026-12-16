@@ -12,6 +12,7 @@ import {
   updateAddons,
 } from "./core/addons.ts";
 import pkg from "../package.json" with { type: "json" };
+import { type AdoptedAddon, adoptAddons, type UnmatchedAddon, unmanagedFolderNames } from "./core/adopt.ts";
 import { createJsonCache, defaultCacheDir } from "./core/cache.ts";
 import { type DetectedInstall, detectInstalls, inspectInstall, readBuildInfo } from "./core/detect.ts";
 import { FLAVORS, type Flavor, isFlavor } from "./core/flavor.ts";
@@ -30,7 +31,8 @@ Usage:
   adv install <addon>... [options]   Install or update addons
   adv update [<addon>...] [options]  Update installed addons (all when none named)
   adv remove <addon>... [options]    Delete installed addons and forget them
-  adv list [options]                 List addons addonvalet installed
+  adv adopt [options]                Match addons installed some other way to sources
+  adv list [options]                 List addons addonvalet manages
   adv where [options]                Show the WoW install and AddOns folder addonvalet uses
 
 For update and remove, an addon can also be named by its repo name or title
@@ -50,7 +52,8 @@ Options:
                       --wow-dir (or ADV_ADDONS_DIR); flavor guessed from the path
   --pre               Allow prereleases (update: switch named addons to prereleases)
   --force             Reinstall even if already at the latest version
-  --check             update: only show which addons have a newer version
+  --check             update: only show which addons have a newer version;
+                      adopt: only show what would be adopted
   --refresh           Download source catalogs again instead of using cached copies
   --json              Print machine-readable JSON
   -v, --version       Print the version
@@ -115,6 +118,26 @@ function describe(r: InstallResult): string {
   if (r.removedFolders.length) lines.push(`  removed: ${r.removedFolders.join(", ")}`);
   if (r.replacedUnmanaged.length) lines.push(`  replaced folders addonvalet didn't manage: ${r.replacedUnmanaged.join(", ")}`);
   for (const w of r.warnings) lines.push(`  warning: ${w}`);
+  return lines.join("\n");
+}
+
+function describeAdopted(a: AdoptedAddon, checkOnly: boolean): string {
+  const state = a.current ? "up to date" : `${a.latestVersion} available`;
+  const count = `${a.folders.length} folder${a.folders.length === 1 ? "" : "s"}`;
+  const lines = [`${checkOnly ? "would adopt" : "adopted"} ${nameOf(a)} ${a.version}, ${state} (${count}, linked from ${a.linkedFrom})`];
+  if (a.missingFolders.length) lines.push(`  not in AddOns: ${a.missingFolders.join(", ")} (update adds them)`);
+  for (const w of a.warnings) lines.push(`  warning: ${w}`);
+  return lines.join("\n");
+}
+
+function describeUnmatched(u: UnmatchedAddon): string {
+  const [main, ...rest] = u.folders;
+  const more = rest.length ? ` and ${rest.length} more folder${rest.length === 1 ? "" : "s"}` : "";
+  const title = u.title && u.title !== main ? ` (${u.title})` : "";
+  const lines = [`  ${main}${more}${title}`];
+  if (u.reasons.length === 0) lines.push("    no link to GitHub, WoWInterface or Tukui in its TOC");
+  for (const r of u.reasons) lines.push(`    ${r}`);
+  if (u.otherIds.length) lines.push(`    also on ${u.otherIds.join(", ")}`);
   return lines.join("\n");
 }
 
@@ -355,6 +378,27 @@ async function main(argv: string[]): Promise<number> {
       return errors.length ? 1 : 0;
     }
 
+    case "adopt": {
+      if (args.length > 0) throw new UsageError("adopt takes no addon names; it looks at every folder in AddOns");
+      const { layout, flavor } = await locate(values);
+      const report = await adoptAddons(layout, makeSources(values), { flavor, checkOnly: values.check });
+      if (values.json) {
+        console.log(JSON.stringify({ flavor, addonsDir: layout.addonsDir, checkOnly: values.check, ...report }, null, 2));
+        return 0;
+      }
+      for (const a of report.adopted) console.log(describeAdopted(a, values.check));
+      if (report.unmatched.length) {
+        console.log("not matched to a source:");
+        for (const u of report.unmatched) console.log(describeUnmatched(u));
+      }
+      const verb = values.check ? "would adopt" : "adopted";
+      console.log(`${report.adopted.length} ${verb}, ${report.unmatched.length} not matched${values.check ? " (nothing written)" : ""}`);
+      if (report.unmatched.length) {
+        console.log("To manage an addon that wasn't matched, install it from a source (owner/repo, wowi:<id>, tukui:<name>); that replaces its folders.");
+      }
+      return 0;
+    }
+
     case "where":
       return where(values);
 
@@ -364,15 +408,18 @@ async function main(argv: string[]): Promise<number> {
       const addons = Object.values(manifest.addons)
         .map((a) => ({ name: displayRef(a.source, a.ref), ...a }))
         .sort((a, b) => a.name.localeCompare(b.name));
+      const unmanaged = await unmanagedFolderNames(layout.addonsDir, manifest);
       if (values.json) {
-        console.log(JSON.stringify({ addonsDir: layout.addonsDir, addons }, null, 2));
-      } else if (addons.length === 0) {
-        console.log("no addons installed by addonvalet");
-      } else {
-        for (const a of addons) {
-          const channel = a.channel && a.channel !== CHANNEL.STABLE ? `  (${a.channel})` : "";
-          console.log(`${nameOf(a)}  ${a.version}  [${a.flavor}]  ${a.folders.length} folder(s)${channel}`);
-        }
+        console.log(JSON.stringify({ addonsDir: layout.addonsDir, addons, unmanaged }, null, 2));
+        return 0;
+      }
+      if (addons.length === 0) console.log("no addons managed by addonvalet");
+      for (const a of addons) {
+        const notes = [a.channel && a.channel !== CHANNEL.STABLE ? a.channel : "", a.adopted ? "adopted" : ""].filter(Boolean);
+        console.log(`${nameOf(a)}  ${a.version}  [${a.flavor}]  ${a.folders.length} folder(s)${notes.length ? `  (${notes.join(", ")})` : ""}`);
+      }
+      if (unmanaged.length) {
+        console.log(`${unmanaged.length} folder(s) in AddOns aren't managed by addonvalet; adv adopt can match them to sources`);
       }
       return 0;
     }

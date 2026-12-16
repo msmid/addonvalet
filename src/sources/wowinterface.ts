@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { CACHE_HIT, type JsonCache } from "../core/cache.ts";
 import { flavorsFromGameVersions } from "../core/flavor.ts";
+import { type Toc, tocField } from "../core/toc.ts";
 import {
   type DownloadedPackage,
   type ResolveOptions,
@@ -85,6 +86,12 @@ export function parseWowiRef(input: string): string {
   throw new SourceError(`not a WoWInterface addon: ${input} (use wowinterface:<id> or the addon's page URL)`);
 }
 
+/** `## X-WoWI-ID: 5086`, written by the BigWigsMods packager and by some authors by hand. */
+export function wowiRefsFromToc(_folder: string, toc: Toc): string[] {
+  const id = tocField(toc, "X-WoWI-ID")?.trim();
+  return id && /^\d+$/.test(id) ? [String(Number(id))] : [];
+}
+
 export function createWowiSource(options: WowiSourceOptions = {}): Source<WowiPackage> {
   const doFetch = options.fetch ?? fetch;
   const now = options.now ?? Date.now;
@@ -127,6 +134,7 @@ export function createWowiSource(options: WowiSourceOptions = {}): Source<WowiPa
     id: SOURCE.WOWINTERFACE,
     claims: (input) => PREFIX.test(input.trim()) || SITE.test(input.trim()),
     parseRef: parseWowiRef,
+    refsFromToc: wowiRefsFromToc,
 
     // WoWInterface serves one current file per addon and has no prerelease channel.
     async resolve(id: string, { flavor }: ResolveOptions): Promise<WowiPackage> {
@@ -156,7 +164,8 @@ export function createWowiSource(options: WowiSourceOptions = {}): Source<WowiPa
         }
       }
 
-      if (details.UIDate > 0 && now() - details.UIDate > STALE_AFTER_MS) {
+      const stale = details.UIDate > 0 && now() - details.UIDate > STALE_AFTER_MS;
+      if (stale) {
         const date = new Date(details.UIDate).toISOString().slice(0, 10);
         warnings.push(`${details.UIName} was last updated on WoWInterface on ${date} and may be abandoned there`);
       }
@@ -169,6 +178,7 @@ export function createWowiSource(options: WowiSourceOptions = {}): Source<WowiPa
         packageName: details.UIFileName,
         pageUrl: entry?.UIFileInfoURL ?? `https://www.wowinterface.com/downloads/info${id}`,
         warnings,
+        stale: stale || undefined,
         downloadUrl: details.UIDownload,
         md5,
       };

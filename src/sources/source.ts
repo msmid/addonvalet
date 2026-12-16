@@ -1,4 +1,5 @@
 import type { Flavor } from "../core/flavor.ts";
+import type { Toc } from "../core/toc.ts";
 
 export const SOURCE = {
   GITHUB: "github",
@@ -38,6 +39,8 @@ export interface ResolvedPackage {
    * whose package holds a different set of folders is refused.
    */
   expectedFolders?: string[];
+  /** The source's copy hasn't been updated in a long time and may be abandoned there. */
+  stale?: boolean;
 }
 
 export const VERIFIED_BY = {
@@ -66,6 +69,12 @@ export interface Source<P extends ResolvedPackage = ResolvedPackage> {
   /** Normalise user input (URL, shorthand) to the canonical ref, or throw. */
   parseRef(input: string): string;
   resolve(ref: string, options: ResolveOptions): Promise<P>;
+  /**
+   * Refs on this source that an installed addon folder's TOC points to, such as
+   * `X-WoWI-ID: 5086`. Used to adopt addons installed without addonvalet; the caller
+   * still checks each ref by resolving it.
+   */
+  refsFromToc?(folder: string, toc: Toc): string[];
   download(pkg: P): Promise<DownloadedPackage>;
 }
 

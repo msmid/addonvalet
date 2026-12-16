@@ -5,7 +5,8 @@ A command-line manager for World of Warcraft addons. It installs and updates add
 ```sh
 npm install -g addonvalet
 
-adv where  # show the WoW install and AddOns folder addonvalet will use
+adv where   # show the WoW install and AddOns folder addonvalet will use
+adv adopt   # take over addons you already have
 adv install BigWigsMods/BigWigs tukui:elvui wowi:11190
 adv update --check
 adv update
