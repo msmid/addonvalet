@@ -146,6 +146,7 @@ describe("cache helpers", () => {
     expect(defaultCacheDir("darwin", {}, "/Users/me")).toBe("/Users/me/Library/Caches/addonvalet");
     expect(defaultCacheDir("linux", {}, "/home/me")).toBe("/home/me/.cache/addonvalet");
     expect(defaultCacheDir("linux", { XDG_CACHE_HOME: "/xdg" }, "/home/me")).toBe("/xdg/addonvalet");
-    expect(defaultCacheDir("win32", { LOCALAPPDATA: "C:\\L" }, "C:\\U")).toContain("addonvalet");
+    expect(defaultCacheDir("win32", { LOCALAPPDATA: "C:\\L" }, "C:\\U")).toBe("C:\\L\\addonvalet\\Cache");
+    expect(defaultCacheDir("win32", {}, "C:\\U")).toBe("C:\\U\\AppData\\Local\\addonvalet\\Cache");
   });
 });

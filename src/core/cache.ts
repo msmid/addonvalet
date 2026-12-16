@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, posix, win32 } from "node:path";
 
 /** Per-user cache folder: `~/Library/Caches/addonvalet`, `%LOCALAPPDATA%\addonvalet\Cache` or `$XDG_CACHE_HOME/addonvalet`. */
 export function defaultCacheDir(
@@ -9,9 +9,12 @@ export function defaultCacheDir(
   env: NodeJS.ProcessEnv = process.env,
   home: string = homedir(),
 ): string {
-  if (platform === "darwin") return join(home, "Library", "Caches", "addonvalet");
-  if (platform === "win32") return join(env.LOCALAPPDATA || join(home, "AppData", "Local"), "addonvalet", "Cache");
-  return join(env.XDG_CACHE_HOME || join(home, ".cache"), "addonvalet");
+  // The platform's own separator, not the host's, so any platform's folder can be computed (and tested) anywhere.
+  if (platform === "win32") {
+    return win32.join(env.LOCALAPPDATA || win32.join(home, "AppData", "Local"), "addonvalet", "Cache");
+  }
+  if (platform === "darwin") return posix.join(home, "Library", "Caches", "addonvalet");
+  return posix.join(env.XDG_CACHE_HOME || posix.join(home, ".cache"), "addonvalet");
 }
 
 export const CACHE_HIT = {
