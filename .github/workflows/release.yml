@@ -78,19 +78,20 @@ jobs:
     environment: release
     permissions:
       contents: write # GitHub Release
-      id-token: write # npm provenance
+      id-token: write # npm trusted publishing (no token) and provenance
     steps:
       - uses: actions/download-artifact@v8
         with:
           name: dist
           path: dist
+      # Node 24 comes with npm 11, which trusted publishing needs (11.5.1 or later).
+      # No registry-url: that writes a token line into .npmrc, and there is no token.
       - uses: actions/setup-node@v7
         with:
-          node-version: 22
-          registry-url: https://registry.npmjs.org
+          node-version: 24
       - name: Publish to npm (platform packages first, then the wrapper)
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        # Authenticated by trusted publishing: each package on npmjs.com trusts
+        # msmid/addonvalet, workflow release.yml, environment release.
         # Skips versions already on npm, so a rerun after a partial publish finishes the job.
         run: |
           chmod +x dist/npm/@addonvalet/*/bin/adv || true
