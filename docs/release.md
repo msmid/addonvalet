@@ -39,7 +39,7 @@ The version lives in `package.json`. To release:
 
 1. checks the tag matches `package.json`, typechecks, tests and builds all platforms;
 2. runs every binary on its own OS (`--version`, `--help`) and runs the launcher under Node 22;
-3. publishes the six platform packages, then `addonvalet`, with `--access public --provenance`, skipping any version already on npm, so rerunning the job after a partial publish finishes it;
+3. publishes the six platform packages with `--access public --provenance`, waits until npm shows all six (this can take several minutes), then publishes `addonvalet`, so an install never gets the launcher without its binary. Versions already on npm are skipped, so rerunning the job after a partial publish or a timeout finishes it;
 4. creates a GitHub Release with the archives and `SHA256SUMS`.
 
 `ci.yml` typechecks and tests on Linux, macOS and Windows for every push to `main` and every pull request, and checks that all platforms build.

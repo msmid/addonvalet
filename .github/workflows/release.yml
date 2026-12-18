@@ -93,16 +93,45 @@ jobs:
         # Authenticated by trusted publishing: each package on npmjs.com trusts
         # msmid/addonvalet, workflow release.yml, environment release.
         # Skips versions already on npm, so a rerun after a partial publish finishes the job.
+        #
+        # npm can take minutes to show a new version. addonvalet is published only
+        # once every platform package shows its version: otherwise an install in
+        # between gets the launcher and no binary.
+        timeout-minutes: 30
         run: |
           chmod +x dist/npm/@addonvalet/*/bin/adv || true
-          for dir in dist/npm/@addonvalet/*/ dist/npm/addonvalet/; do
-            spec=$(node -p "const p = require('./$dir/package.json'); p.name + '@' + p.version")
-            if npm view "$spec" version > /dev/null 2>&1; then
+          platforms=(dist/npm/@addonvalet/*/)
+          wrapper=dist/npm/addonvalet/
+
+          spec_of() { node -p "const p = require('./$1/package.json'); p.name + '@' + p.version"; }
+          on_npm() { npm view "$1" version --prefer-online > /dev/null 2>&1; }
+          publish() {
+            local spec
+            spec=$(spec_of "$1")
+            if on_npm "$spec"; then
               echo "$spec is already on npm; skipping"
             else
-              npm publish "$dir" --access public --provenance
+              npm publish "$1" --access public --provenance
             fi
+          }
+
+          for dir in "${platforms[@]}"; do publish "$dir"; done
+
+          deadline=$((SECONDS + 20 * 60))
+          for dir in "${platforms[@]}"; do
+            spec=$(spec_of "$dir")
+            until on_npm "$spec"; do
+              if [ "$SECONDS" -ge "$deadline" ]; then
+                echo "::error::$spec still isn't visible on npm after 20 minutes; rerun this job to publish addonvalet"
+                exit 1
+              fi
+              echo "waiting for npm to show $spec"
+              sleep 20
+            done
+            echo "$spec is visible on npm"
           done
+
+          publish "$wrapper"
       - name: GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
