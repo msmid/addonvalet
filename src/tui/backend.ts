@@ -9,6 +9,7 @@ import {
 } from "../core/addons.ts";
 import type { Flavor } from "../core/flavor.ts";
 import type { InstallLayout } from "../core/install.ts";
+import { describeRecovered, recoverIfNeeded } from "../core/journal.ts";
 import { type InstalledAddon, readManifest } from "../core/manifest.ts";
 import { routeInput } from "../sources/route.ts";
 import { CHANNEL, type Source } from "../sources/source.ts";
@@ -25,7 +26,8 @@ export interface ListedAddon extends InstalledAddon {
 
 /** What the TUI can do. Each call is one of the CLI's commands on one target. */
 export interface Backend {
-  list(target: Target): Promise<{ addons: ListedAddon[]; unmanaged: string[] }>;
+  /** Also repairs a change an earlier run left unfinished, and says so in `notes`. */
+  list(target: Target): Promise<{ addons: ListedAddon[]; unmanaged: string[]; notes: string[] }>;
   /** Report each addon's state as it is checked, like `update --check`. */
   check(target: Target, onResult: (outcome: UpdateOutcome) => void): Promise<void>;
   /** Update the given addons, or all of them. */
@@ -38,9 +40,10 @@ export interface Backend {
 export function createBackend(sources: readonly Source[]): Backend {
   return {
     async list({ layout }) {
+      const notes = (await recoverIfNeeded(layout)).map(describeRecovered);
       const manifest = await readManifest(layout.stateDir);
       const addons = Object.entries(manifest.addons).map(([key, a]) => ({ key, ...a }));
-      return { addons, unmanaged: await unmanagedFolderNames(layout.addonsDir, manifest) };
+      return { addons, unmanaged: await unmanagedFolderNames(layout.addonsDir, manifest), notes };
     },
     async check({ layout, flavor }, onResult) {
       await updateAddons(layout, sources, { flavor, checkOnly: true }, onResult);

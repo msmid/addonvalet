@@ -18,7 +18,7 @@ World of Warcraft/                    WoW folder (--wow-dir)
 │   │   │   │   ├── BigWigs.toc
 │   │   │   │   └── ...
 │   │   │   └── DBM-Core/ ...
-│   │   └── .addonvalet/                     addonvalet's state (manifest, staging)
+│   │   └── .addonvalet/                     addonvalet's state (manifest, journal, staging)
 │   ├── WTF/                          settings and SavedVariables
 │   │   └── Account/<ACCOUNT>/
 │   │       ├── SavedVariables/                       account-wide addon data

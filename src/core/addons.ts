@@ -11,7 +11,19 @@ import {
   type VerifiedBy,
 } from "../sources/source.ts";
 import type { Flavor } from "./flavor.ts";
+import { uninterruptible } from "./interrupt.ts";
 import { type InstallLayout, installPackage } from "./install.ts";
+import {
+  CHANGE,
+  type FaultHook,
+  type Journal,
+  SimulatedCrash,
+  backupDir,
+  finishChange,
+  recoverChange,
+  withStateLock,
+  writeJournal,
+} from "./journal.ts";
 import {
   addonKey,
   folderConflicts,
@@ -97,10 +109,23 @@ async function exists(path: string): Promise<boolean> {
   );
 }
 
+/** A timestamp for a new manifest entry that differs from the one it replaces (the journal tells them apart by it). */
+function newInstalledAt(previous?: InstalledAddon): string {
+  let at = Date.now();
+  if (previous && Date.parse(previous.installedAt) >= at) at = Date.parse(previous.installedAt) + 1;
+  return new Date(at).toISOString();
+}
+
+/**
+ * Install or update one addon. Resolving and downloading happen first; the
+ * change to AddOns and the manifest then runs under the folder's lock, with
+ * the manifest read again so a change made meanwhile isn't lost.
+ */
 export async function installAddon<P extends ResolvedPackage>(
   layout: InstallLayout,
   source: Source<P>,
   req: InstallRequest,
+  fault?: FaultHook,
 ): Promise<InstallResult> {
   const ref = source.parseRef(req.input);
   const key = addonKey(source.id, ref);
@@ -134,74 +159,86 @@ export async function installAddon<P extends ResolvedPackage>(
 
   const { bytes, verifiedBy } = await source.download(pkg);
 
-  const ownedBefore = new Set((previous?.folders ?? []).map((f) => f.toLowerCase()));
-  const replacedUnmanaged: string[] = [];
-  const folders = await installPackage(layout, bytes, async (incoming) => {
-    if (pkg.expectedFolders) {
-      const { missing, extra } = folderDiff(pkg.expectedFolders, incoming);
-      if (missing.length || extra.length) {
-        throw new UnexpectedFoldersError(
-          `${pkg.packageName} doesn't contain the folders ${source.id} lists` +
-            (missing.length ? `; missing: ${missing.join(", ")}` : "") +
-            (extra.length ? `; unexpected: ${extra.join(", ")}` : ""),
-        );
-      }
-    }
-    const conflicts = folderConflicts(manifest, key, incoming);
-    if (conflicts.length > 0) {
-      const byOwner = new Map<string, string[]>();
-      for (const c of conflicts) byOwner.set(c.ownerKey, [...(byOwner.get(c.ownerKey) ?? []), c.folder]);
-      const owners = [...byOwner].map(([ownerKey, folders]) => {
-        const owner = manifest.addons[ownerKey];
-        const ownerName = owner ? displayRef(owner.source, owner.ref) : ownerKey;
-        const shown = folders.slice(0, 3).join(", ") + (folders.length > 3 ? `, ... (${folders.length} folders)` : "");
-        return `${ownerName} already owns ${shown}`;
-      });
-      const name = displayRef(source.id, ref) + (pkg.title ? ` (${pkg.title})` : "");
-      throw new FolderConflictError(`${name} would overwrite another addon: ${owners.join("; ")}; install each addon from one source only`);
-    }
-    for (const f of incoming) {
-      if (!ownedBefore.has(f.toLowerCase()) && (await exists(join(layout.addonsDir, f)))) {
-        replacedUnmanaged.push(f);
-      }
-    }
+  return withStateLock(layout, async () => {
+    const manifest = await readManifest(layout.stateDir);
+    const previous = manifest.addons[key];
+    const ownedBefore = new Set((previous?.folders ?? []).map((f) => f.toLowerCase()));
+    const replacedUnmanaged: string[] = [];
+    const installedAt = newInstalledAt(previous);
+    let removedFolders: string[] = [];
+
+    const folders = await installPackage(
+      layout,
+      bytes,
+      {
+        prepare: async (incoming) => {
+          if (pkg.expectedFolders) {
+            const { missing, extra } = folderDiff(pkg.expectedFolders, incoming);
+            if (missing.length || extra.length) {
+              throw new UnexpectedFoldersError(
+                `${pkg.packageName} doesn't contain the folders ${source.id} lists` +
+                  (missing.length ? `; missing: ${missing.join(", ")}` : "") +
+                  (extra.length ? `; unexpected: ${extra.join(", ")}` : ""),
+              );
+            }
+          }
+          const conflicts = folderConflicts(manifest, key, incoming);
+          if (conflicts.length > 0) {
+            const byOwner = new Map<string, string[]>();
+            for (const c of conflicts) byOwner.set(c.ownerKey, [...(byOwner.get(c.ownerKey) ?? []), c.folder]);
+            const owners = [...byOwner].map(([ownerKey, folders]) => {
+              const owner = manifest.addons[ownerKey];
+              const ownerName = owner ? displayRef(owner.source, owner.ref) : ownerKey;
+              const shown = folders.slice(0, 3).join(", ") + (folders.length > 3 ? `, ... (${folders.length} folders)` : "");
+              return `${ownerName} already owns ${shown}`;
+            });
+            const name = displayRef(source.id, ref) + (pkg.title ? ` (${pkg.title})` : "");
+            throw new FolderConflictError(`${name} would overwrite another addon: ${owners.join("; ")}; install each addon from one source only`);
+          }
+          for (const f of incoming) {
+            if (!ownedBefore.has(f.toLowerCase()) && (await exists(join(layout.addonsDir, f)))) {
+              replacedUnmanaged.push(f);
+            }
+          }
+          const now = new Set(incoming.map((f) => f.toLowerCase()));
+          removedFolders = (previous?.folders ?? []).filter((f) => !now.has(f.toLowerCase()) && isPlainFolderName(f));
+          return { key, installedAt, outgoing: removedFolders };
+        },
+        commit: async (folders) => {
+          manifest.addons[key] = {
+            source: source.id,
+            ref,
+            title: pkg.title,
+            version: pkg.version,
+            flavor: req.flavor,
+            channel: req.channel === CHANNEL.STABLE ? undefined : req.channel,
+            folders,
+            packageName: pkg.packageName,
+            installedAt,
+          };
+          await writeManifest(layout.stateDir, manifest);
+        },
+      },
+      fault,
+    );
+
+    return {
+      status: previous ? "updated" : "installed",
+      key,
+      source: source.id,
+      ref,
+      version: pkg.version,
+      previousVersion: previous?.version,
+      title: pkg.title,
+      packageName: pkg.packageName,
+      pageUrl: pkg.pageUrl,
+      warnings: pkg.warnings ?? [],
+      folders,
+      removedFolders,
+      replacedUnmanaged,
+      verifiedBy,
+    } satisfies InstallResult;
   });
-
-  const now = new Set(folders.map((f) => f.toLowerCase()));
-  const removedFolders = (previous?.folders ?? []).filter((f) => !now.has(f.toLowerCase()));
-  for (const f of removedFolders) {
-    if (isPlainFolderName(f)) await rm(join(layout.addonsDir, f), { recursive: true, force: true });
-  }
-
-  manifest.addons[key] = {
-    source: source.id,
-    ref,
-    title: pkg.title,
-    version: pkg.version,
-    flavor: req.flavor,
-    channel: req.channel === CHANNEL.STABLE ? undefined : req.channel,
-    folders,
-    packageName: pkg.packageName,
-    installedAt: new Date().toISOString(),
-  };
-  await writeManifest(layout.stateDir, manifest);
-
-  return {
-    status: previous ? "updated" : "installed",
-    key,
-    source: source.id,
-    ref,
-    version: pkg.version,
-    previousVersion: previous?.version,
-    title: pkg.title,
-    packageName: pkg.packageName,
-    pageUrl: pkg.pageUrl,
-    warnings: pkg.warnings ?? [],
-    folders,
-    removedFolders,
-    replacedUnmanaged,
-    verifiedBy,
-  };
 }
 
 // ---- finding, updating and removing installed addons ----------------------
@@ -298,39 +335,49 @@ export class NotInstalledError extends Error {
 }
 
 /**
- * Delete an addon's folders and forget it. Folders are first moved aside, so
- * a failure part-way leaves AddOns and the manifest as they were.
+ * Delete an addon's folders and forget it. The folders are moved aside first
+ * and deleted only after the manifest is written; the change is journaled, so
+ * a failure, or a run that dies, part-way leaves AddOns and the manifest as
+ * they were (now, or after the next run repairs it).
  */
-export async function removeAddon(layout: InstallLayout, key: string): Promise<RemoveResult> {
-  const manifest = await readManifest(layout.stateDir);
-  const addon = manifest.addons[key];
-  if (!addon) throw new NotInstalledError(`${key} isn't installed by addonvalet`);
-  const unsafe = addon.folders.filter((f) => !isPlainFolderName(f));
-  if (unsafe.length) throw new Error(`manifest entry ${key} has invalid folder names: ${unsafe.join(", ")}`);
+export async function removeAddon(layout: InstallLayout, key: string, fault?: FaultHook): Promise<RemoveResult> {
+  return withStateLock(layout, async () => {
+    const manifest = await readManifest(layout.stateDir);
+    const addon = manifest.addons[key];
+    if (!addon) throw new NotInstalledError(`${key} isn't installed by addonvalet`);
+    const unsafe = addon.folders.filter((f) => !isPlainFolderName(f));
+    if (unsafe.length) throw new Error(`manifest entry ${key} has invalid folder names: ${unsafe.join(", ")}`);
 
-  const trash = join(layout.stateDir, "trash", randomUUID());
-  const moved: string[] = [];
-  const missingFolders: string[] = [];
-  try {
+    const present: string[] = [];
+    const missingFolders: string[] = [];
     for (const folder of addon.folders) {
-      const target = join(layout.addonsDir, folder);
-      if (!(await exists(target))) {
-        missingFolders.push(folder);
-        continue;
-      }
-      await mkdir(trash, { recursive: true });
-      await rename(target, join(trash, folder));
-      moved.push(folder);
+      if (await exists(join(layout.addonsDir, folder))) present.push(folder);
+      else missingFolders.push(folder);
     }
-    delete manifest.addons[key];
-    await writeManifest(layout.stateDir, manifest);
-  } catch (err) {
-    for (const folder of moved.reverse()) {
-      await rename(join(trash, folder), join(layout.addonsDir, folder)).catch(() => {});
+    const run = randomUUID();
+    const backup = backupDir(layout.stateDir, run);
+    const journal: Journal = { kind: CHANGE.REMOVE, run, key, installedAt: addon.installedAt, incoming: [], outgoing: present };
+    let written = false;
+    try {
+      await uninterruptible(async () => {
+        await writeJournal(layout.stateDir, journal);
+        written = true;
+        fault?.("journal written");
+        for (const folder of present) {
+          await mkdir(backup, { recursive: true });
+          await rename(join(layout.addonsDir, folder), join(backup, folder));
+          fault?.(`moved out ${folder}`);
+        }
+        delete manifest.addons[key];
+        await writeManifest(layout.stateDir, manifest);
+        fault?.("committed");
+        await finishChange(layout.stateDir, run).catch(() => {});
+      });
+    } catch (err) {
+      if (err instanceof SimulatedCrash) throw err;
+      if (written) await recoverChange(layout, journal);
+      throw err;
     }
-    throw err;
-  } finally {
-    await rm(trash, { recursive: true, force: true });
-  }
-  return { key, addon, removedFolders: moved, missingFolders };
+    return { key, addon, removedFolders: present, missingFolders };
+  });
 }

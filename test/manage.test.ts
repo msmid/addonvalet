@@ -122,7 +122,9 @@ describe("removeAddon", () => {
     expect(r.removedFolders).toEqual(["BigWigs", "BigWigs_Core"]);
     expect((await readdir(layout.addonsDir)).sort()).toEqual(["Other", "Unmanaged"]);
     expect(Object.keys((await readManifest(layout.stateDir)).addons)).toEqual(["github:o/other"]);
-    expect(await readdir(join(layout.stateDir, "trash"))).toEqual([]);
+    for (const leftover of ["backup", "staging", "journal"]) {
+      expect(await readdir(join(layout.stateDir, leftover)).catch(() => [])).toEqual([]);
+    }
   });
 
   test("tolerates folders that are already gone", async () => {

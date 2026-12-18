@@ -6,7 +6,7 @@ import { SOURCE, VERIFIED_BY } from "../src/sources/source.ts";
 import { App } from "../src/tui/App.tsx";
 import type { Backend, ListedAddon, Target } from "../src/tui/backend.ts";
 
-const KEY = { down: "\u001B[B", enter: "\r", escape: "\u001B", tab: "\t" };
+const KEY = { down: "\u001B[B", enter: "\r", escape: "\u001B", tab: "\t", ctrlC: "\u0003" };
 
 function addon(key: string, ref: string, version: string, extra: Partial<ListedAddon> = {}): ListedAddon {
   return {
@@ -25,7 +25,12 @@ const retail: Target = { flavor: "retail", layout: { addonsDir: "/wow/_retail_/I
 const classic: Target = { flavor: "classic", layout: { addonsDir: "/wow/_classic_era_/Interface/AddOns", stateDir: "/c" } };
 
 /** A backend whose addons live in memory; records what the TUI asked it to do. */
-function fakeBackend(initial: Record<string, ListedAddon[]>, latest: Record<string, string> = {}) {
+function fakeBackend(
+  initial: Record<string, ListedAddon[]>,
+  latest: Record<string, string> = {},
+  opts: { notes?: string[]; updateGate?: Promise<void> } = {},
+) {
+  let notes = opts.notes ?? [];
   const data = structuredClone(initial);
   const calls: string[] = [];
   const outcome = (a: ListedAddon, checkOnly: boolean): UpdateOutcome => {
@@ -49,7 +54,9 @@ function fakeBackend(initial: Record<string, ListedAddon[]>, latest: Record<stri
   const backend: Backend = {
     async list(t) {
       calls.push(`list ${t.flavor}`);
-      return { addons: structuredClone(data[t.flavor] ?? []), unmanaged: t.flavor === "retail" ? ["DBM-Core"] : [] };
+      const shown = notes;
+      notes = [];
+      return { addons: structuredClone(data[t.flavor] ?? []), unmanaged: t.flavor === "retail" ? ["DBM-Core"] : [], notes: shown };
     },
     async check(t, onResult) {
       calls.push(`check ${t.flavor}`);
@@ -57,6 +64,7 @@ function fakeBackend(initial: Record<string, ListedAddon[]>, latest: Record<stri
     },
     async update(t, keys, onResult) {
       calls.push(`update ${t.flavor} ${keys?.join(",") ?? "all"}`);
+      await opts.updateGate;
       for (const a of data[t.flavor] ?? []) if (!keys || keys.includes(a.key)) onResult(outcome(a, false));
     },
     async remove(t, key): Promise<RemoveResult> {
@@ -187,6 +195,29 @@ describe("TUI", () => {
     const frame = await waitFor(ui.lastFrame, "installed o/Plater 1.0");
     expect(frame).toContain("› o/Plater");
     expect(calls.filter((c) => c.startsWith("install"))).toEqual(["install retail o/Plater"]);
+    ui.unmount();
+  });
+
+  test("says when it repaired a change an earlier run left unfinished", async () => {
+    const note = "undid an interrupted install or update of github:o/bigwigs; its folders are back as they were";
+    const { backend } = fakeBackend(twoAddons, {}, { notes: [note] });
+    const ui = render(<App targets={[retail]} initial={0} backend={backend} checkOnShow={false} />);
+    await waitFor(ui.lastFrame, "undid an interrupted install or update of github:o/bigwigs");
+    ui.unmount();
+  });
+
+  test("Ctrl-C waits while an action is running, like q", async () => {
+    let open = () => {};
+    const updateGate = new Promise<void>((resolve) => (open = resolve));
+    const { backend } = fakeBackend(twoAddons, { "github:o/bigwigs": "2.0" }, { updateGate });
+    const ui = render(<App targets={[retail]} initial={0} backend={backend} checkOnShow={false} />);
+    await waitFor(ui.lastFrame, "o/BigWigs");
+    ui.stdin.write("u");
+    await waitFor(ui.lastFrame, "other keys wait");
+    ui.stdin.write(KEY.ctrlC);
+    await waitFor(ui.lastFrame, "wait until");
+    open();
+    await waitForGone(ui.lastFrame, "other keys wait");
     ui.unmount();
   });
 

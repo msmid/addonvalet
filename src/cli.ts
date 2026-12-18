@@ -25,6 +25,8 @@ import {
 import { FLAVORS, type Flavor, isFlavor } from "./core/flavor.ts";
 import { defaultStateDir, type InstallLayout } from "./core/install.ts";
 import { LocationError, type LocationInput, resolveLocation } from "./core/location.ts";
+import { deferSignalsDuringSwaps } from "./core/interrupt.ts";
+import { describeRecovered, onRecovered, recoverIfNeeded } from "./core/journal.ts";
 import { type Manifest, readManifest } from "./core/manifest.ts";
 import { createGitHubSource } from "./sources/github.ts";
 import { routeInput } from "./sources/route.ts";
@@ -277,6 +279,8 @@ async function where(values: LocationFlags & { json?: boolean }): Promise<number
 }
 
 async function main(argv: string[]): Promise<number> {
+  deferSignalsDuringSwaps();
+  onRecovered((r) => console.error(`note: ${describeRecovered(r)}`));
   const { values, positionals } = parseArgs({
     args: argv,
     allowPositionals: true,
@@ -444,6 +448,7 @@ async function main(argv: string[]): Promise<number> {
 
     case "list": {
       const { layout } = await locate(values);
+      await recoverIfNeeded(layout);
       const manifest = await readManifest(layout.stateDir);
       const addons = Object.values(manifest.addons)
         .map((a) => ({ name: displayRef(a.source, a.ref), ...a }))

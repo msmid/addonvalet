@@ -136,8 +136,19 @@ For each addon addonvalet:
 1. finds the newest release and the package for the flavor (see the sources below);
 2. downloads it and checks it as well as the source allows;
 3. unpacks it into a staging folder, then moves each addon folder into `AddOns`, replacing folders of the same name;
-4. on update, deletes folders the previous version had and the new one doesn't;
-5. records the addon in the manifest.
+4. on update, moves aside folders the previous version had and the new one doesn't;
+5. records the addon in the manifest, then deletes what it moved aside.
+
+### If adv is interrupted
+
+An install, update or removal writes down which folders it is about to move before moving any. If something goes wrong part-way, it puts every folder back where it was, so `AddOns` holds either the old version or the new one, never a mix:
+
+- **A folder can't be moved** (WoW is running and holds a file open, for example): the change is undone at once and the error says why.
+- **The run is stopped** (Ctrl-C, a closed terminal window, a crash, a power cut): the next `adv` run that changes this AddOns folder, or `adv list`, or opening the interactive screen, finishes the change if the manifest already records it, and undoes it otherwise. It says which it did (`note: undid an interrupted install or update of …`).
+
+Ctrl-C while folders are being moved waits for the move to finish, which takes a moment, and then stops; a second Ctrl-C stops at once. In the interactive screen, Ctrl-C works like `q`: it waits until the current action finishes.
+
+Only one `adv` changes an AddOns folder at a time. A second one (a command run while the interactive screen updates, say) is refused with `another adv (process …) is changing these addons`. If that process has ended, its lock is taken over automatically.
 
 An install is refused if:
 
@@ -523,8 +534,10 @@ _retail_/Interface/
 ├── AddOns/              addons
 └── .addonvalet/
     ├── manifest.json    which addons addonvalet installed and which folders each owns
-    ├── staging/         temporary, emptied after each install
-    └── backup/          temporary, holds replaced folders until an install finishes
+    ├── lock             while an adv run is changing this AddOns folder
+    ├── journal/         while a change is in progress: which folders move where
+    ├── staging/         temporary: a new version's folders before they move into AddOns
+    └── backup/          temporary: folders moved out of AddOns until the change is recorded
 ```
 
 The game ignores this folder. Deleting it makes addonvalet forget what it installed; the addons stay in place.

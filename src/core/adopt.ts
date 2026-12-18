@@ -6,6 +6,7 @@ import { listPackageFolders } from "./extract.ts";
 import type { Flavor } from "./flavor.ts";
 import type { InstallLayout } from "./install.ts";
 import { addonKey, type Manifest, readManifest, writeManifest } from "./manifest.ts";
+import { withStateLock } from "./journal.ts";
 import { readFolderToc, type Toc, tocField, tocSourceIds } from "./toc.ts";
 
 /**
@@ -170,6 +171,12 @@ export async function adoptAddons(
   sources: readonly Source[],
   options: AdoptOptions,
 ): Promise<AdoptReport> {
+  // Recording runs under the folder's lock, so the manifest it reads first is still current when it writes.
+  if (options.checkOnly) return findAndAdopt(layout, sources, options);
+  return withStateLock(layout, () => findAndAdopt(layout, sources, options));
+}
+
+async function findAndAdopt(layout: InstallLayout, sources: readonly Source[], options: AdoptOptions): Promise<AdoptReport> {
   const { flavor } = options;
   const manifest = await readManifest(layout.stateDir);
   const owners = new Map<string, string>();

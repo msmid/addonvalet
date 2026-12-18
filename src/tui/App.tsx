@@ -91,7 +91,8 @@ export function App({ targets, initial, backend, checkOnShow = true }: AppProps)
   const setStatus = (key: string, status: RowStatus) => setStatuses((s) => ({ ...s, [key]: status }));
 
   const reload = useCallback(async () => {
-    const { addons: list, unmanaged: rest } = await backend.list(target);
+    const { addons: list, unmanaged: rest, notes } = await backend.list(target);
+    if (notes.length) setMessage({ text: notes.join("; "), tone: "info" });
     list.sort((a, b) => addonName(a).localeCompare(addonName(b), undefined, { sensitivity: "base" }));
     setAddons(list);
     setUnmanaged(rest);
@@ -227,7 +228,8 @@ export function App({ targets, initial, backend, checkOnShow = true }: AppProps)
       return;
     }
 
-    if (input === "q" || key.escape) {
+    // Ctrl-C too: Ink's own handler (off, see index.tsx) would quit in the middle of an action.
+    if (input === "q" || key.escape || (key.ctrl && input === "c")) {
       if (busyRef.current) setMessage({ text: `wait until ${busy ?? "the current action"} finishes`, tone: "info" });
       else exit();
       return;
