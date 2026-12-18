@@ -59,6 +59,21 @@ describe("detectInstalls", () => {
     expect(found.map((f) => [f.wowDir, f.via])).toEqual([["D:\\Games\\World of Warcraft", "registry"]]);
   });
 
+  // Issue #1: InstallPath named the game folder installed last, `_forever_`, which 0.1.0 didn't know.
+  test("Windows: steps out of any game folder InstallPath names, known or not", async () => {
+    const wow = "X:\\GAMES\\World of Warcraft";
+    const dirs = [`${wow}\\_retail_`, `${wow}\\_classic_era_`, `${wow}\\_forever_`, `${wow}\\_xptr_`];
+    for (const registry of [`${wow}\\_forever_\\`, `${wow}\\_forever_`, `${wow}\\_xptr_\\`, `${wow}\\_classic_era_`]) {
+      const found = await detectInstalls(fakeEnv("win32", dirs, { registry }));
+      expect(found.map((f) => [f.wowDir, f.via])).toEqual([[wow, "registry"]]);
+    }
+  });
+
+  test("Windows: an InstallPath that is the WoW folder itself is used as is", async () => {
+    const env = fakeEnv("win32", ["X:\\World of Warcraft\\_retail_"], { registry: "X:\\World of Warcraft\\" });
+    expect((await detectInstalls(env)).map((f) => f.wowDir)).toEqual(["X:\\World of Warcraft"]);
+  });
+
   test("Windows: falls back to Program Files and doesn't list the same install twice", async () => {
     const env = fakeEnv("win32", ["C:\\Program Files (x86)\\World of Warcraft\\_retail_"], {
       registry: "C:\\Program Files (x86)\\World of Warcraft\\_retail_\\",

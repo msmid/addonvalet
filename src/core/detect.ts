@@ -74,6 +74,11 @@ function inPrefix(prefix: string, via: string): Candidate[] {
   ];
 }
 
+/** Game folders are named `_<name>_`: `_retail_`, `_classic_era_`, `_ptr_`, `_forever_`, ... */
+function looksLikeGameFolder(name: string): boolean {
+  return /^_[a-z0-9_]+_$/i.test(name);
+}
+
 /** The registry value detection reads on Windows, for messages. */
 export const REGISTRY_SOURCE = `${REGISTRY_KEY} → InstallPath`;
 
@@ -84,13 +89,14 @@ export async function candidates(env: DetectEnv = systemDetectEnv()): Promise<Ca
     out.push({ path: "/Applications/World of Warcraft", via: "default location" });
     out.push({ path: posix.join(env.home, "Applications", "World of Warcraft"), via: "default location" });
   } else if (env.platform === "win32") {
-    // InstallPath usually points into a game folder (`...\World of Warcraft\_retail_\`).
+    // InstallPath points into the game folder Battle.net installed or updated last
+    // (`...\World of Warcraft\_forever_\`). Step out of any game folder, including ones
+    // adv doesn't know yet (`_xptr_`, a new Classic), or a new one hides the whole install.
     const installPath = await env.readRegistry(REGISTRY_KEY, "InstallPath");
     if (installPath) {
       const trimmed = installPath.replace(/[\\/]+$/, "");
-      const parent = win32.dirname(trimmed);
       const last = win32.basename(trimmed);
-      out.push({ path: flavorFromGameFolder(last) ? parent : trimmed, via: "registry" });
+      out.push({ path: looksLikeGameFolder(last) ? win32.dirname(trimmed) : trimmed, via: "registry" });
     }
     const pf86 = env.env["ProgramFiles(x86)"] || "C:\\Program Files (x86)";
     const pf = env.env.ProgramFiles || "C:\\Program Files";
