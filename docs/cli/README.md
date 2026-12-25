@@ -17,7 +17,7 @@ From the repository, run it with Bun:
 
 ```sh
 bun install                 # once, to fetch dependencies
-bun run src/cli.ts --help   # or: bun run adv --help
+bun run adv --help          # the CLI is packages/cli/src/cli.ts
 ```
 
 The command is `adv`; the examples below use it.

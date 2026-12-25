@@ -1,0 +1,13 @@
+{
+  "name": "@addonvalet/core",
+  "private": true,
+  "description": "What the addonvalet CLI and index share: sources, flavors, TOCs, the manifest and installing",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    "./*": "./src/*"
+  },
+  "dependencies": {
+    "fflate": "^0.8.4"
+  }
+}

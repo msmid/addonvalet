@@ -1,6 +1,6 @@
 name: Release
 
-# Push a tag matching the version in package.json, e.g. `git tag v0.1.0 && git push origin v0.1.0`.
+# Push a tag matching the version in packages/cli/package.json, e.g. `git tag v0.1.0 && git push origin v0.1.0`.
 on:
   push:
     tags: ["v*"]
@@ -17,11 +17,11 @@ jobs:
         with:
           bun-version-file: .bun-version
       - run: bun install --frozen-lockfile
-      - name: Tag matches package.json
+      - name: Tag matches packages/cli/package.json
         run: |
-          version=$(bun -e 'console.log(require("./package.json").version)')
+          version=$(bun -e 'console.log(require("./packages/cli/package.json").version)')
           if [ "v$version" != "$GITHUB_REF_NAME" ]; then
-            echo "tag $GITHUB_REF_NAME doesn't match package.json version $version" >&2
+            echo "tag $GITHUB_REF_NAME doesn't match packages/cli/package.json version $version" >&2
             exit 1
           fi
       - run: bun run typecheck
@@ -30,7 +30,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: dist
-          path: dist/
+          path: packages/cli/dist/
           if-no-files-found: error
 
   # Run each binary on its own OS before anything is published.

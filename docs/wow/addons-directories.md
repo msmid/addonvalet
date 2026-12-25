@@ -54,7 +54,7 @@ World of Warcraft/                    WoW folder (--wow-dir)
 | `titan` | unknown | unknown | China-only client |
 | `forever` | `_forever_` | `_forever_/Interface/AddOns` | Sure: seen on a Windows install. Modern client: addons ship `_Camelot` or `_Mainline` TOC files |
 
-addonvalet's mapping lives in `GAME_FOLDER` in `src/core/flavor.ts`. Flavors without an entry can only be targeted with `--addons-dir`.
+addonvalet's mapping lives in `GAME_FOLDER` in `packages/core/src/flavor.ts`. Flavors without an entry can only be targeted with `--addons-dir`.
 
 ## What follows for addonvalet
 
@@ -66,7 +66,7 @@ addonvalet's mapping lives in `GAME_FOLDER` in `src/core/flavor.ts`. Flavors wit
 
 ## Where installs are found
 
-When no folder is given, addonvalet looks in these places (`src/core/detect.ts`) and keeps those containing at least one known game folder:
+When no folder is given, addonvalet looks in these places (`packages/core/src/detect.ts`) and keeps those containing at least one known game folder:
 
 | OS | Places |
 |---|---|

@@ -20,8 +20,8 @@
     "jsx": "react-jsx"
   },
   "include": [
-    "src",
-    "test",
-    "scripts"
+    "packages/*/src",
+    "packages/*/test",
+    "packages/*/scripts"
   ]
 }

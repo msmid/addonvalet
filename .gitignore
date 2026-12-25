@@ -1,7 +1,7 @@
 node_modules/
 *.log
 .DS_Store
-/dist/
+dist/
 
 # Local notes and handoffs, not part of the repo
 .context/
