@@ -60,8 +60,12 @@ _Avoid_: source zip, tarball
 The `release.json` asset the packager attaches to a GitHub release, mapping each package to the flavors and interface versions it supports.
 
 **Index**:
-A catalog mapping searchable names and stable IDs to sources, used for search and discovery.
-_Avoid_: registry, database
+`addonvalet`'s own curated catalog of addons that can be installed now, chosen by rules from every source and published as the single source of truth for finding addons by name. An addon available on several sources appears once, under its preferred source.
+_Avoid_: registry, database, catalogue (for third-party lists, say "catalog" with its owner's name)
+
+**Listing**:
+One addon's entry on one source, such as a GitHub repository or a WoWInterface file ID. The same addon may have listings on several sources.
+_Avoid_: entry (for a source's own record), project
 
 ### Ownership
 

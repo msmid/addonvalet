@@ -6,4 +6,4 @@
 
 - Long-tail addons that exist only on CurseForge are unavailable without a user key.
 - Downloads through GitHub don't pay authors the way CurseForge and Wago downloads do. Some authors may object; how `addonvalet` surfaces this is still open.
-- The search index (WowUp Hub, instawow-data or our own) is a separate, still-open decision. The GitHub source works from `owner/repo` alone.
+- The search index is our own, built in CI (ADR-0005). The GitHub source still works from `owner/repo` alone.
